@@ -10,7 +10,22 @@ function isUuid(id: string) {
   return UUID_RE.test(id);
 }
 
+/** Рядок role з БД може мати пробіли / інший регістр — для UI; RLS у Postgres порівнює строго. */
+function normalizeDbRole(role: string | null | undefined): string | null {
+  if (role == null || typeof role !== 'string') return null;
+  const t = role.trim().toUpperCase();
+  if (t === 'OWNER' || t === 'COORDINATOR' || t === 'WORKER') return t;
+  return t || null;
+}
+
 function factoryToInsertPayload(factory: Omit<Factory, 'id'>) {
+  const rawCoordId = factory.coordinatorId;
+  const coordId =
+    typeof rawCoordId === 'string' && rawCoordId.trim() !== '' && isUuid(rawCoordId.trim())
+      ? rawCoordId.trim()
+      : null;
+  const coordIds = (factory.coordinatorIds ?? []).filter((id): id is string => typeof id === 'string' && isUuid(id.trim()));
+
   return {
     name: factory.name,
     location: factory.location ?? null,
@@ -25,8 +40,8 @@ function factoryToInsertPayload(factory: Omit<Factory, 'id'>) {
     positionsList: factory.positionsList ?? [],
     factoryModelConfig: factory.factoryModelConfig ?? null,
     agencyModelConfig: factory.agencyModelConfig ?? null,
-    coordinatorId: factory.coordinatorId ?? null,
-    coordinatorIds: factory.coordinatorIds ?? [],
+    coordinatorId: coordId,
+    coordinatorIds: coordIds,
     baseRate: factory.baseRate ?? null,
     rates: factory.rates ?? [],
     assignedHousingIds: factory.assignedHousingIds ?? [],
@@ -71,33 +86,22 @@ export const useFactoryActions = (
   const addDraftFactory = useCallback(
     async (factory: Omit<Factory, 'id'>) => {
       let merged: Omit<Factory, 'id'> = { ...factory };
-      if (currentUser?.role === 'COORDINATOR' && currentUser.id) {
-        const cids = new Set([...(merged.coordinatorIds || []), currentUser.id]);
-        merged = {
-          ...merged,
-          coordinatorId: merged.coordinatorId || currentUser.id,
-          coordinatorIds: Array.from(cids),
-        };
-      }
-      const row = factoryToInsertPayload(merged);
 
-      let { data: authWrap } = await supabase.auth.getSession();
-      if (!authWrap.session) {
+      // getUser() валідує JWT на сервері; getSession() інколи віддає застарілий стан і ламає RLS.
+      const {
+        data: { user: authUser },
+        error: authUserErr,
+      } = await supabase.auth.getUser();
+      let authUid = authUser?.id ?? null;
+      if (!authUid) {
         const { data: refreshed } = await supabase.auth.refreshSession();
-        authWrap = { session: refreshed.session };
+        authUid = refreshed.session?.user?.id ?? null;
       }
-      if (!authWrap.session?.user?.id) {
-        try {
-          localStorage.setItem(
-            'debug_e03451',
-            JSON.stringify({ t: Date.now(), hypothesisId: 'H1', noSession: true })
-          );
-        } catch {
-          /* ignore */
-        }
+      if (!authUid) {
         return {
           ok: false as const,
           error:
+            authUserErr?.message ||
             'Немає активної сесії Supabase (JWT). Вийдіть і увійдіть знову, потім збережіть завод.',
         };
       }
@@ -105,45 +109,50 @@ export const useFactoryActions = (
       const { data: dbProfile, error: dbProfileErr } = await supabase
         .from('users')
         .select('role')
-        .eq('id', authWrap.session.user.id)
+        .eq('id', authUid)
         .single();
 
-      // #region agent log
-      {
-        const sess = authWrap;
-        const payload = {
-          sessionId: 'e03451',
-          runId: 'post-fix',
-          hypothesisId: 'H1-H6',
-          location: 'useFactoryActions.ts:addDraftFactory',
-          message: 'before factories insert',
-          data: {
-            hasSession: !!sess.session,
-            authUidPrefix: sess.session?.user?.id?.slice(0, 8) ?? null,
-            dbRole: (dbProfile as { role?: string } | null)?.role ?? null,
-            dbProfileErr: dbProfileErr?.message ? String(dbProfileErr.message).slice(0, 120) : null,
-            currentRole: currentUser?.role ?? null,
-            currentIdPrefix: currentUser?.id?.slice(0, 8) ?? null,
-            mergedHadCoordMerge: currentUser?.role === 'COORDINATOR' && !!currentUser.id,
-            rowHasCoordinatorId: !!row.coordinatorId,
-            coordinatorIdsLen: Array.isArray(row.coordinatorIds) ? row.coordinatorIds.length : -1,
-            status: row.status,
-            nameLen: (row.name || '').length,
-          },
-          timestamp: Date.now(),
+      const rawRole = (dbProfile as { role?: string } | null)?.role ?? null;
+      const dbRole = normalizeDbRole(rawRole);
+
+      if (dbProfileErr || !dbRole) {
+        return {
+          ok: false as const,
+          error:
+            dbProfileErr?.message ||
+            'Немає рядка в public.users для цього акаунта (або RLS блокує читання). Без профілю RLS не дозволить INSERT у factories.',
         };
-        try {
-          localStorage.setItem('debug_e03451', JSON.stringify(payload));
-        } catch {
-          /* ignore */
-        }
-        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
-          body: JSON.stringify(payload),
-        }).catch(() => {});
       }
-      // #endregion
+
+      // Джерело правди для RLS — public.users.role і auth.uid(), не підпис у UI.
+      if (dbRole === 'COORDINATOR') {
+        const cids = new Set<string>(
+          [...(merged.coordinatorIds || []), authUid].filter((id): id is string => typeof id === 'string' && isUuid(id.trim()))
+        );
+        cids.add(authUid);
+        merged = {
+          ...merged,
+          coordinatorId: authUid,
+          coordinatorIds: Array.from(cids),
+        };
+      }
+
+      if (dbRole !== 'OWNER' && dbRole !== 'COORDINATOR') {
+        return {
+          ok: false as const,
+          error: `Роль у БД: "${rawRole ?? ''}". Створювати заводи можуть лише OWNER і COORDINATOR. Виправте поле role у public.users (без зайвих пробілів).`,
+        };
+      }
+
+      if (currentUser?.role === 'COORDINATOR' && dbRole !== 'COORDINATOR') {
+        return {
+          ok: false as const,
+          error: `У інтерфейсі показано координатора, але в БД role="${rawRole ?? ''}". Оновіть поле role у public.users для id=${authUid.slice(0, 8)}…`,
+        };
+      }
+
+      const row = factoryToInsertPayload(merged);
+
       try {
         const { data, error } = await supabase.from('factories').insert([row]).select().single();
         if (error) throw error;
@@ -161,34 +170,6 @@ export const useFactoryActions = (
             : err && typeof err === 'object' && 'message' in err && (err as { message?: string }).message
               ? String((err as { message: string }).message)
               : JSON.stringify(err);
-        // #region agent log
-        {
-          const e = err as { code?: string; details?: string; hint?: string };
-          const errPayload = {
-            sessionId: 'e03451',
-            runId: 'post-fix',
-            hypothesisId: 'H-err',
-            location: 'useFactoryActions.ts:addDraftFactory',
-            message: 'factories insert error',
-            data: {
-              errMsg: typeof msg === 'string' ? msg.slice(0, 280) : String(msg),
-              code: e.code ?? null,
-              details: e.details ? String(e.details).slice(0, 120) : null,
-            },
-            timestamp: Date.now(),
-          };
-          try {
-            localStorage.setItem('debug_e03451_err', JSON.stringify(errPayload));
-          } catch {
-            /* ignore */
-          }
-          fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
-            body: JSON.stringify(errPayload),
-          }).catch(() => {});
-        }
-        // #endregion
         console.error('Supabase insert factory error:', err);
         addAuditLog('CREATE', 'Заводи', `Помилка збереження заводу в БД\n${factory.name}`);
         return {

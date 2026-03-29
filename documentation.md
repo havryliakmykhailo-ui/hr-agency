@@ -4,6 +4,8 @@
 
 **Архітектура (Mermaid) і покрокові схеми:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+**Структура БД, ER-зв’язки та повний перелік RLS-політик (production):** [docs/DATABASE_RLS_OVERVIEW.md](docs/DATABASE_RLS_OVERVIEW.md).
+
 **Окрема документація по кожному модулю/фічі:** [docs/features/README.md](docs/features/README.md).
 
 ## Підключення Supabase
@@ -48,4 +50,10 @@ UI-екран реєстрації більше не блокує форму ч�
 - у `auth.identities` для `provider = 'email'`: `provider_id` = `user_id` (як у користувачів, створених через Auth API)
 
 Надійніший шлях — **не вставляти в `auth.users` вручну**, а використовувати офіційний Admin API / dashboard.
+
+## Зміна `role` в Table Editor (`cannot change role`)
+
+Тригер `protect_user_fields` на `public.users` дозволяв змінювати чутливі поля лише коли `auth_role()` ∈ `OWNER` / `COORDINATOR`. У сесії SQL Editor / `service_role` часто **немає JWT** (`auth.uid()` IS NULL), тож перевірка падала і зміна ролі в UI блокувалась.
+
+У БД на функції `protect_user_fields` додано обхід: якщо `auth.uid() IS NULL`, повертаємо `NEW` без обмежень (адмінські/сервісні оновлення, Table Editor). Для звичайних клієнтів з JWT логіка без змін.
 
