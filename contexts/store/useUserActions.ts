@@ -250,7 +250,67 @@ export const useUserActions = (
   const registerWorkerViaLink = useCallback(async (token: string, email: string, password?: string): Promise<string | true> => {
     let authUserId = undefined;
 
+    // #region agent log
+    fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+      body: JSON.stringify({
+        sessionId: 'e03451',
+        location: 'useUserActions.ts:registerWorkerViaLink:entry',
+        message: 'invite register start',
+        data: { tokenLen: token?.length ?? 0, runId: 'post-fix', hypothesisId: 'H5' },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+
+    // #region agent log
+    {
+      const { data: s0 } = await supabase.auth.getSession();
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+        body: JSON.stringify({
+          sessionId: 'e03451',
+          location: 'useUserActions.ts:registerWorkerViaLink:sessionBefore',
+          message: 'getSession before invite flow',
+          data: {
+            hasPassword: !!password,
+            sessionUserId: s0.session?.user?.id ?? null,
+            runId: 'post-fix',
+            hypothesisId: 'H3',
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+    }
+    // #endregion
+
     if (password) {
+      // Invite registration must not run while another account session is active:
+      // register_user_via_link rejects when auth.uid() is set and differs from the new user id.
+      await supabase.auth.signOut();
+      // #region agent log
+      {
+        const { data: sAfterOut } = await supabase.auth.getSession();
+        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+          body: JSON.stringify({
+            sessionId: 'e03451',
+            location: 'useUserActions.ts:registerWorkerViaLink:afterSignOut',
+            message: 'getSession after signOut (invite flow)',
+            data: {
+              sessionCleared: !sAfterOut.session,
+              runId: 'post-fix',
+              hypothesisId: 'H3',
+            },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+      }
+      // #endregion
+
       // If Supabase Auth requires confirmations, signup may create an unconfirmed user.
       // Prefer Edge Function flow that creates a confirmed user via service_role.
       try {
@@ -262,22 +322,122 @@ export const useUserActions = (
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ token, email, password }),
           });
+          // #region agent log
+          fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+            body: JSON.stringify({
+              sessionId: 'e03451',
+              location: 'useUserActions.ts:registerWorkerViaLink:edge',
+              message: 'edge response',
+              data: { status: r.status, ok: r.ok, runId: 'post-fix', hypothesisId: 'H1' },
+              timestamp: Date.now(),
+            }),
+          }).catch(() => {});
+          // #endregion
           if (r.ok) {
             const data = await r.json().catch(() => ({}));
             const session = (data as any)?.session;
-            if (session?.access_token && session?.refresh_token) {
+            const hasTokens = !!(session?.access_token && session?.refresh_token);
+            // #region agent log
+            fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+              body: JSON.stringify({
+                sessionId: 'e03451',
+                location: 'useUserActions.ts:registerWorkerViaLink:edgeBody',
+                message: 'edge ok parsed',
+                data: {
+                  hasTokens,
+                  bodyKeys: Object.keys(data || {}),
+                  runId: 'post-fix',
+                  hypothesisId: 'H2',
+                },
+                timestamp: Date.now(),
+              }),
+            }).catch(() => {});
+            // #endregion
+            if (hasTokens) {
               await supabase.auth.setSession({
                 access_token: session.access_token,
                 refresh_token: session.refresh_token,
               });
+              // #region agent log
+              fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+                body: JSON.stringify({
+                  sessionId: 'e03451',
+                  location: 'useUserActions.ts:registerWorkerViaLink:edgeEarlyReturn',
+                  message: 'return true after setSession',
+                  data: { runId: 'post-fix', hypothesisId: 'H2' },
+                  timestamp: Date.now(),
+                }),
+              }).catch(() => {});
+              // #endregion
+              return true;
             }
-            return true;
+            // #region agent log
+            fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+              body: JSON.stringify({
+                sessionId: 'e03451',
+                location: 'useUserActions.ts:registerWorkerViaLink:edgeOkNoSession',
+                message: 'edge 200 but no session; will fall through to signUp+rpc',
+                data: { runId: 'post-fix', hypothesisId: 'H2' },
+                timestamp: Date.now(),
+              }),
+            }).catch(() => {});
+            // #endregion
+          } else {
+            const snippet = (await r.text().catch(() => '')).slice(0, 200);
+            // #region agent log
+            fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+              body: JSON.stringify({
+                sessionId: 'e03451',
+                location: 'useUserActions.ts:registerWorkerViaLink:edgeNotOk',
+                message: 'edge error body snippet',
+                data: { snippet, runId: 'post-fix', hypothesisId: 'H1' },
+                timestamp: Date.now(),
+              }),
+            }).catch(() => {});
+            // #endregion
           }
         }
       } catch (e) {
+        // #region agent log
+        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+          body: JSON.stringify({
+            sessionId: 'e03451',
+            location: 'useUserActions.ts:registerWorkerViaLink:edgeCatch',
+            message: 'edge fetch threw',
+            data: { errName: (e as Error)?.name, runId: 'post-fix', hypothesisId: 'H1' },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
         // Fall back to regular signup + DB RPC.
         console.warn('invite-register-confirm fallback:', e);
       }
+
+      // #region agent log
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+        body: JSON.stringify({
+          sessionId: 'e03451',
+          location: 'useUserActions.ts:registerWorkerViaLink:fallbackSignup',
+          message: 'attempting signUp then rpc',
+          data: { runId: 'post-fix', hypothesisId: 'H3' },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
 
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email,
@@ -299,6 +459,25 @@ export const useUserActions = (
           normalized.includes('duplicate') ||
           normalized.includes('email rate limit exceeded');
 
+        // #region agent log
+        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+          body: JSON.stringify({
+            sessionId: 'e03451',
+            location: 'useUserActions.ts:registerWorkerViaLink:signUpError',
+            message: 'signUp error',
+            data: {
+              canFallbackToRpcByEmail,
+              code: (authError as { code?: string }).code,
+              runId: 'post-fix',
+              hypothesisId: 'H4',
+            },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+
         if (!canFallbackToRpcByEmail) {
           console.error('Supabase Auth error:', authError);
           return msg;
@@ -310,6 +489,29 @@ export const useUserActions = (
         authUserId = authData.user?.id;
       }
     }
+
+    // #region agent log
+    {
+      const { data: sRpc } = await supabase.auth.getSession();
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+        body: JSON.stringify({
+          sessionId: 'e03451',
+          location: 'useUserActions.ts:registerWorkerViaLink:beforeRpc',
+          message: 'session vs p_new_user_id',
+          data: {
+            sessionUserId: sRpc.session?.user?.id ?? null,
+            pNewUserId: authUserId ?? null,
+            match: (sRpc.session?.user?.id ?? null) === (authUserId ?? null),
+            runId: 'post-fix',
+            hypothesisId: 'H3',
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+    }
+    // #endregion
 
     // Create user profile + consume invite link atomically in DB (SECURITY DEFINER RPC).
     // Primary flow is now DB trigger on auth.users insert.
@@ -323,6 +525,24 @@ export const useUserActions = (
     });
 
     if (registrationError) {
+      // #region agent log
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+        body: JSON.stringify({
+          sessionId: 'e03451',
+          location: 'useUserActions.ts:registerWorkerViaLink:rpcError',
+          message: 'register_user_via_link failed',
+          data: {
+            errMsg: (registrationError.message || '').slice(0, 200),
+            code: (registrationError as { code?: string }).code,
+            runId: 'post-fix',
+            hypothesisId: 'H3',
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
       const msg = (registrationError.message || '').toLowerCase();
       if (msg.includes('email already exists')) return 'Цей email вже зареєстрований';
       if (msg.includes('registration link')) return 'Посилання недійсне або вже вичерпане';
@@ -335,6 +555,24 @@ export const useUserActions = (
       const savedUser = reg?.user as any;
       const savedLink = reg?.link as any;
       if (!savedUser) return 'Помилка при збереженні користувача в базу даних';
+
+      // #region agent log
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+        body: JSON.stringify({
+          sessionId: 'e03451',
+          location: 'useUserActions.ts:registerWorkerViaLink:rpcSuccess',
+          message: 'profile saved via rpc',
+          data: {
+            role: savedUser?.role,
+            runId: 'post-fix',
+            hypothesisId: 'H3',
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
 
       const finalWorker: User = savedUser as User;
 
