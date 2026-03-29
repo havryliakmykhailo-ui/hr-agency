@@ -445,9 +445,9 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
   };
 
   return (
-    <div className="flex h-full bg-white dark:bg-surface-900">
+    <div className="flex h-full w-full bg-white dark:bg-surface-900">
       {/* LEFT COLUMN: CHAT LIST */}
-      <div className={`w-full md:w-[350px] border-r border-surface-200 dark:border-surface-800 flex flex-col bg-surface-50/50 dark:bg-surface-950/50 shrink-0 ${activeThread ? 'hidden md:flex' : 'flex'}`}>
+      <div className={`w-full md:w-[420px] 2xl:w-[520px] border-r border-surface-200 dark:border-surface-800 flex flex-col bg-surface-50/50 dark:bg-surface-950/50 shrink-0 ${activeThread ? 'hidden md:flex' : 'flex'}`}>
          <div className="p-4 border-b border-surface-200 dark:border-surface-800 shrink-0 bg-white/50 dark:bg-surface-900/50 backdrop-blur-md">
             <div className="flex justify-between items-center mb-4 gap-2">
               <h2 className="text-xl font-bold text-surface-900 dark:text-white uppercase tracking-widest">Чати</h2>
@@ -519,7 +519,7 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
       </div>
 
       {/* RIGHT COLUMN: CHAT WINDOW */}
-      <div className={`flex-1 flex flex-col bg-surface-50 dark:bg-surface-950 ${!activeThread ? 'hidden md:flex relative' : 'fixed inset-0 z-50 md:relative md:inset-auto md:z-auto'}`}>
+      <div className={`flex-1 min-w-0 flex flex-col bg-surface-50 dark:bg-surface-950 ${!activeThread ? 'hidden md:flex relative' : 'fixed inset-0 z-50 md:relative md:inset-auto md:z-auto'}`}>
         {activeThread ? (
           <>
             {/* Chat Header */}

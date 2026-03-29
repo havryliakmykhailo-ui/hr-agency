@@ -101,7 +101,7 @@ export const useUserActions = (
     }));
   }, [setState, stateRef, addAuditLog]);
 
-  const generateInviteLink = useCallback(async (data: Omit<RegistrationLink, 'id' | 'token' | 'createdAt' | 'currentUses' | 'status'>) => {
+  const generateInviteLink = useCallback(async (data: Omit<RegistrationLink, 'id' | 'token' | 'createdAt' | 'currentUses' | 'status'>): Promise<boolean> => {
     const newToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
     const newLinkData = {
       ...data,
@@ -114,7 +114,7 @@ export const useUserActions = (
     const createdBy = newLinkData.createdBy ?? currentUser?.id;
     if (!createdBy) {
       console.error('generateInviteLink: немає createdBy і currentUser');
-      return;
+      return false;
     }
 
     try {
@@ -162,6 +162,7 @@ export const useUserActions = (
 
       addAuditLog('CREATE', 'Доступи', `Згенеровано запрошення\nРоль: ${data.role}`);
       setState(prev => ({ ...prev, registrationLinks: [newLink, ...prev.registrationLinks] }));
+      return true;
     } catch (err) {
       console.error('Unexpected error saving registration link:', err);
       const e = err as { message?: string; code?: string };
@@ -174,7 +175,7 @@ export const useUserActions = (
           ? 'RLS блокує INSERT у registration_links. Додай RPC public.api_insert_registration_link або розшир політику для координатора.'
           : msg
       );
-      return;
+      return false;
     }
   }, [setState, addAuditLog, currentUser?.id]);
 

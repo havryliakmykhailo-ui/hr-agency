@@ -1022,8 +1022,9 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                       housingId: quickInviteRole === 'WORKER' ? quickInviteHousing : undefined,
                       maxUses: quickInviteRole === 'COORDINATOR' ? 1 : 100,
                       isGlobal: false
+                    }).then((ok) => {
+                      if (ok) toast.success('Посилання згенеровано');
                     });
-                    toast.success('Посилання згенеровано');
                   }}
                   className="bg-surface-900 dark:bg-brand-600 text-white py-3.5 px-8 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95"
                 >

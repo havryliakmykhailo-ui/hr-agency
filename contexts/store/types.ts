@@ -110,7 +110,7 @@ export interface StoreContextType extends StoreState {
   registerWorkerViaLink: (token: string, email: string, password?: string) => Promise<string | true>;
   toggleWorkerAccess: (id: string, enabled: boolean) => Promise<void>;
   resetWorkerPassword: (id: string) => Promise<void>;
-  generateInviteLink: (data: Omit<RegistrationLink, 'id' | 'token' | 'createdAt' | 'currentUses' | 'status'>) => Promise<void>;
+  generateInviteLink: (data: Omit<RegistrationLink, 'id' | 'token' | 'createdAt' | 'currentUses' | 'status'>) => Promise<boolean>;
   updateInviteLinkStatus: (id: string, status: 'ACTIVE' | 'EXPIRED') => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
 
