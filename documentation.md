@@ -8,6 +8,8 @@
 
 **COORDINATOR: клієнтські записи в Supabase (аудит і узгодження з RLS):** [docs/features/coordinator-supabase-audit.md](docs/features/coordinator-supabase-audit.md).
 
+**Збереження даних при зміні/видаленні координатора (FK, задачі, нотатки):** [docs/features/coordinator-data-retention.md](docs/features/coordinator-data-retention.md).
+
 **Окрема документація по кожному модулю/фічі:** [docs/features/README.md](docs/features/README.md).
 
 ## Підключення Supabase

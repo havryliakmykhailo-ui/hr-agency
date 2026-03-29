@@ -5,6 +5,7 @@
 | Файл | Модуль |
 |------|--------|
 | [coordinator-supabase-audit.md](./coordinator-supabase-audit.md) | COORDINATOR і записи в Supabase (RLS) |
+| [coordinator-data-retention.md](./coordinator-data-retention.md) | Дані при зміні координатора, ON DELETE SET NULL |
 | [authentication.md](./authentication.md) | Вхід, вихід, сесія |
 | [auth-auto-confirm.md](./auth-auto-confirm.md) | Автопідтвердження реєстрації (Auth) |
 | [registration-invite-links.md](./registration-invite-links.md) | Реєстрація за посиланням |
