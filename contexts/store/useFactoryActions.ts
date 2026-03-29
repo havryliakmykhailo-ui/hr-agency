@@ -80,6 +80,70 @@ export const useFactoryActions = (
         };
       }
       const row = factoryToInsertPayload(merged);
+
+      let { data: authWrap } = await supabase.auth.getSession();
+      if (!authWrap.session) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        authWrap = { session: refreshed.session };
+      }
+      if (!authWrap.session?.user?.id) {
+        try {
+          localStorage.setItem(
+            'debug_e03451',
+            JSON.stringify({ t: Date.now(), hypothesisId: 'H1', noSession: true })
+          );
+        } catch {
+          /* ignore */
+        }
+        return {
+          ok: false as const,
+          error:
+            'Немає активної сесії Supabase (JWT). Вийдіть і увійдіть знову, потім збережіть завод.',
+        };
+      }
+
+      const { data: dbProfile, error: dbProfileErr } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', authWrap.session.user.id)
+        .single();
+
+      // #region agent log
+      {
+        const sess = authWrap;
+        const payload = {
+          sessionId: 'e03451',
+          runId: 'post-fix',
+          hypothesisId: 'H1-H6',
+          location: 'useFactoryActions.ts:addDraftFactory',
+          message: 'before factories insert',
+          data: {
+            hasSession: !!sess.session,
+            authUidPrefix: sess.session?.user?.id?.slice(0, 8) ?? null,
+            dbRole: (dbProfile as { role?: string } | null)?.role ?? null,
+            dbProfileErr: dbProfileErr?.message ? String(dbProfileErr.message).slice(0, 120) : null,
+            currentRole: currentUser?.role ?? null,
+            currentIdPrefix: currentUser?.id?.slice(0, 8) ?? null,
+            mergedHadCoordMerge: currentUser?.role === 'COORDINATOR' && !!currentUser.id,
+            rowHasCoordinatorId: !!row.coordinatorId,
+            coordinatorIdsLen: Array.isArray(row.coordinatorIds) ? row.coordinatorIds.length : -1,
+            status: row.status,
+            nameLen: (row.name || '').length,
+          },
+          timestamp: Date.now(),
+        };
+        try {
+          localStorage.setItem('debug_e03451', JSON.stringify(payload));
+        } catch {
+          /* ignore */
+        }
+        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      }
+      // #endregion
       try {
         const { data, error } = await supabase.from('factories').insert([row]).select().single();
         if (error) throw error;
@@ -97,6 +161,34 @@ export const useFactoryActions = (
             : err && typeof err === 'object' && 'message' in err && (err as { message?: string }).message
               ? String((err as { message: string }).message)
               : JSON.stringify(err);
+        // #region agent log
+        {
+          const e = err as { code?: string; details?: string; hint?: string };
+          const errPayload = {
+            sessionId: 'e03451',
+            runId: 'post-fix',
+            hypothesisId: 'H-err',
+            location: 'useFactoryActions.ts:addDraftFactory',
+            message: 'factories insert error',
+            data: {
+              errMsg: typeof msg === 'string' ? msg.slice(0, 280) : String(msg),
+              code: e.code ?? null,
+              details: e.details ? String(e.details).slice(0, 120) : null,
+            },
+            timestamp: Date.now(),
+          };
+          try {
+            localStorage.setItem('debug_e03451_err', JSON.stringify(errPayload));
+          } catch {
+            /* ignore */
+          }
+          fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
+            body: JSON.stringify(errPayload),
+          }).catch(() => {});
+        }
+        // #endregion
         console.error('Supabase insert factory error:', err);
         addAuditLog('CREATE', 'Заводи', `Помилка збереження заводу в БД\n${factory.name}`);
         return {

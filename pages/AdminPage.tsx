@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { User, BlacklistEntry, QnA, AIAction, RegistrationLink, Role } from '../types';
 import { useStore } from '../contexts/StoreContext';
 import { IconSearch, IconX, IconShield, IconBot, IconCheck, IconEdit, IconInbox, IconFactory, IconUsers, IconHousing } from '../components/Icons';
@@ -825,12 +825,42 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
   const [assignModalCoord, setAssignModalCoord] = useState<User | null>(null);
   const [quickInviteRole, setQuickInviteRole] = useState<Role>('WORKER');
   const [quickInviteFactory, setQuickInviteFactory] = useState<string | undefined>(undefined);
+  const [quickInviteHousing, setQuickInviteHousing] = useState<string | undefined>(undefined);
+  const [coordLinkFactoryId, setCoordLinkFactoryId] = useState<string | undefined>(undefined);
+  const [coordWorkerFactory, setCoordWorkerFactory] = useState<string | undefined>(undefined);
+  const [coordWorkerHousing, setCoordWorkerHousing] = useState<string | undefined>(undefined);
   const [userToReset, setUserToReset] = useState<User | null>(null);
   const [showRegenGlobalConfirm, setShowRegenGlobalConfirm] = useState(false);
   const [coordToDelete, setCoordToDelete] = useState<string | null>(null);
 
   const globalLink = registrationLinks.find(l => l.isGlobal);
   const coordLinks = registrationLinks.filter(l => !l.isGlobal && l.role === 'COORDINATOR');
+
+  const coordinatorFactories = useMemo(() => {
+    if (user.role !== 'COORDINATOR') return [];
+    return factories.filter(
+      f => f.coordinatorId === user.id || (f.coordinatorIds || []).includes(user.id)
+    );
+  }, [user.role, user.id, factories]);
+
+  const ownerQuickHousingOptions = useMemo(() => {
+    if (!quickInviteFactory) return [];
+    const f = factories.find(x => x.id === quickInviteFactory);
+    if (f?.assignedHousingIds?.length) {
+      return housing.filter(h => f.assignedHousingIds!.includes(h.id));
+    }
+    return housing;
+  }, [quickInviteFactory, factories, housing]);
+
+  const coordWorkerHousingOptions = useMemo(() => {
+    if (!coordWorkerFactory) return [];
+    const f = factories.find(x => x.id === coordWorkerFactory);
+    if (f?.assignedHousingIds?.length) {
+      const linked = housing.filter(h => f.assignedHousingIds!.includes(h.id));
+      if (linked.length) return linked;
+    }
+    return housing.filter(h => h.coordinatorId === user.id);
+  }, [coordWorkerFactory, factories, housing, user.id]);
 
   const copyToClipboard = (token: string) => {
     const url = `${window.location.origin}${window.location.pathname}?register=${token}`;
@@ -921,18 +951,20 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Роль користувача</label>
                   <div className="flex gap-2">
                     <button 
-                      onClick={() => setQuickInviteRole('WORKER')}
+                      type="button"
+                      onClick={() => { setQuickInviteRole('WORKER'); setQuickInviteHousing(undefined); }}
                       className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border ${quickInviteRole === 'WORKER' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
                     >
                       Працівник
                     </button>
                     <button 
-                      onClick={() => setQuickInviteRole('COORDINATOR')}
+                      type="button"
+                      onClick={() => { setQuickInviteRole('COORDINATOR'); setQuickInviteHousing(undefined); }}
                       className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border ${quickInviteRole === 'COORDINATOR' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
                     >
                       Координатор
@@ -941,34 +973,130 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Прив'язка до заводу</label>
+                  <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Завод (обов&apos;язково)</label>
                   <select 
                     className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-brand-500 text-surface-900 dark:text-white"
-                    onChange={(e) => setQuickInviteFactory(e.target.value || undefined)}
+                    onChange={(e) => {
+                      const v = e.target.value || undefined;
+                      setQuickInviteFactory(v);
+                      setQuickInviteHousing(undefined);
+                    }}
                     value={quickInviteFactory || ''}
                   >
-                    <option value="">Без прив'язки</option>
+                    <option value="">— Оберіть завод —</option>
                     {factories.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 </div>
+              </div>
 
-                <div className="flex items-end">
-                  <button 
-                    onClick={() => {
-                      generateInviteLink({ 
-                        role: quickInviteRole, 
-                        createdBy: user.id, 
-                        factoryId: quickInviteFactory,
-                        maxUses: quickInviteRole === 'COORDINATOR' ? 1 : 100,
-                        isGlobal: false
-                      });
-                    }}
-                    className="w-full bg-surface-900 dark:bg-brand-600 text-white py-3.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95"
+              {quickInviteRole === 'WORKER' && (
+                <div className="mt-4 max-w-md space-y-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Житло (опціонально)</label>
+                  <select
+                    className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-brand-500 text-surface-900 dark:text-white"
+                    disabled={!quickInviteFactory}
+                    value={quickInviteHousing || ''}
+                    onChange={(e) => setQuickInviteHousing(e.target.value || undefined)}
                   >
-                    Згенерувати посилання
-                  </button>
+                    <option value="">— Без житла —</option>
+                    {ownerQuickHousingOptions.map(h => (
+                      <option key={h.id} value={h.id}>{h.address.split(',')[0]}</option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] font-semibold text-surface-400">Після реєстрації працівник отримає обраний завод і житло в профілі.</p>
+                </div>
+              )}
+
+              <div className="mt-6 flex flex-wrap gap-4 items-center">
+                <button 
+                  type="button"
+                  onClick={() => {
+                    if (!quickInviteFactory) {
+                      toast.error('Оберіть завод для запрошення');
+                      return;
+                    }
+                    generateInviteLink({
+                      role: quickInviteRole,
+                      createdBy: user.id,
+                      factoryId: quickInviteFactory,
+                      housingId: quickInviteRole === 'WORKER' ? quickInviteHousing : undefined,
+                      maxUses: quickInviteRole === 'COORDINATOR' ? 1 : 100,
+                      isGlobal: false
+                    });
+                    toast.success('Посилання згенеровано');
+                  }}
+                  className="bg-surface-900 dark:bg-brand-600 text-white py-3.5 px-8 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95"
+                >
+                  Згенерувати посилання
+                </button>
+              </div>
+            </div>
+          )}
+
+          {user.role === 'COORDINATOR' && (
+            <div className="premium-card p-6 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/20 dark:bg-emerald-500/5">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                  <IconUsers />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Запрошення працівників</h2>
+                  <p className="text-xs font-bold text-surface-500 uppercase tracking-widest">Оберіть завод і за потреби житло — дані потраплять у профіль після реєстрації</p>
                 </div>
               </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Завод (обов&apos;язково)</label>
+                  <select
+                    className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-emerald-500 text-surface-900 dark:text-white"
+                    value={coordWorkerFactory || ''}
+                    onChange={(e) => {
+                      setCoordWorkerFactory(e.target.value || undefined);
+                      setCoordWorkerHousing(undefined);
+                    }}
+                  >
+                    <option value="">— Оберіть завод —</option>
+                    {coordinatorFactories.map(f => (
+                      <option key={f.id} value={f.id}>{f.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Житло (опціонально)</label>
+                  <select
+                    className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-emerald-500 text-surface-900 dark:text-white disabled:opacity-50"
+                    disabled={!coordWorkerFactory}
+                    value={coordWorkerHousing || ''}
+                    onChange={(e) => setCoordWorkerHousing(e.target.value || undefined)}
+                  >
+                    <option value="">— Без житла —</option>
+                    {coordWorkerHousingOptions.map(h => (
+                      <option key={h.id} value={h.id}>{h.address.split(',')[0]}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mt-4 bg-emerald-700 hover:bg-emerald-800 text-white py-3 px-8 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg"
+                onClick={() => {
+                  if (!coordWorkerFactory) {
+                    toast.error('Оберіть завод для запрошення працівника');
+                    return;
+                  }
+                  generateInviteLink({
+                    role: 'WORKER',
+                    createdBy: user.id,
+                    factoryId: coordWorkerFactory,
+                    housingId: coordWorkerHousing,
+                    maxUses: 100,
+                    isGlobal: false
+                  });
+                  toast.success('Посилання згенеровано');
+                }}
+              >
+                Згенерувати посилання для працівника
+              </button>
             </div>
           )}
 
@@ -1114,21 +1242,53 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
 
       {activeTab === 'COORD_LINKS' && user.role === 'OWNER' && (
         <div className="premium-card p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Посилання для координаторів</h2>
-            <button 
-              onClick={() => generateInviteLink({ role: 'COORDINATOR', createdBy: user.id, maxUses: 1 })}
-              className="bg-brand-600 text-white px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors"
-            >
-              + Згенерувати посилання
-            </button>
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Посилання для координаторів</h2>
+              <p className="text-xs font-bold text-surface-500 mt-1">Спочатку оберіть завод — новий координатор отримає його в профілі після реєстрації</p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+              <div className="space-y-1 min-w-[200px]">
+                <label className="text-[10px] font-black uppercase tracking-widest text-surface-500">Завод *</label>
+                <select
+                  className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-3 py-2.5 text-sm font-bold text-surface-900 dark:text-white"
+                  value={coordLinkFactoryId || ''}
+                  onChange={(e) => setCoordLinkFactoryId(e.target.value || undefined)}
+                >
+                  <option value="">— Оберіть —</option>
+                  {factories.map(f => (
+                    <option key={f.id} value={f.id}>{f.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button 
+                type="button"
+                onClick={() => {
+                  if (!coordLinkFactoryId) {
+                    toast.error('Оберіть завод для майбутнього координатора');
+                    return;
+                  }
+                  generateInviteLink({
+                    role: 'COORDINATOR',
+                    createdBy: user.id,
+                    factoryId: coordLinkFactoryId,
+                    maxUses: 1,
+                    isGlobal: false
+                  });
+                  toast.success('Посилання згенеровано');
+                }}
+                className="bg-brand-600 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors whitespace-nowrap"
+              >
+                + Згенерувати посилання
+              </button>
+            </div>
           </div>
           
           <div className="space-y-4">
             {coordLinks.map(link => (
               <div key={link.id} className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-800/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${
                       link.status === 'PENDING' ? 'bg-amber-100 text-amber-700 border-amber-200' :
                       link.status === 'REGISTERED' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
@@ -1137,6 +1297,11 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                       {link.status}
                     </span>
                     <span className="text-xs font-bold text-surface-500">Створено: {new Date(link.createdAt).toLocaleDateString()}</span>
+                    {link.factoryId && (
+                      <span className="text-[10px] font-black uppercase tracking-widest text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 rounded border border-brand-100 dark:border-brand-500/20">
+                        Завод: {factories.find(f => f.id === link.factoryId)?.name || link.factoryId.slice(0, 8)}
+                      </span>
+                    )}
                   </div>
                   <code className="text-brand-600 dark:text-brand-400 font-bold text-sm block mt-2">
                     {window.location.origin}{window.location.pathname}?register={link.token}

@@ -8,6 +8,14 @@
 
 Якщо помилка лишається: переконайся, що є **активна сесія Supabase Auth** (`authenticated`), а не лише демо-логін без JWT — для ролі `anon` політики не спрацьовують.
 
+### Production RLS для трьох ролей (OWNER / COORDINATOR / WORKER)
+
+У проєкті **agency-erp** у Supabase застосовано вузькі політики на ключових таблицях (не `dev_authenticated_all`). Допоміжні функції: `auth_role()`, `is_owner()`, `is_coordinator()`, `is_worker()`, `coordinator_can_access_factory()`, `can_access_user()`, `can_access_housing()`, `factories_new_row_allowed()` — див. `supabase/migrations/20260329120000_rls_helpers_three_roles.sql`. Оновлення **20260329120001** дозволяє отримувачу та учасникам групи оновлювати `chat_messages` (наприклад `readBy`); **20260329120002** — `DELETE` на `users` для власника та координатора в межах доступу. Повний набір політик накочується історичними міграціями в Supabase; для нового середовища не використовуйте лише `rls_dev_policies.sql` у проді.
+
+### Як працює посилання запрошення
+
+Користувач відкриває `?register=<token>` → реєстрація через `supabase.auth.signUp` (за потреби) і RPC **`register_user_via_link`** — перевірка токена та запис у `public.users` виконуються в БД (`SECURITY DEFINER`), тож **anon не зобов’язаний** читати `registration_links` з клієнта. Детальніше: [docs/features/registration-invite-links.md](features/registration-invite-links.md).
+
 ## Що ламало очікування (коротко)
 
 1. **Координатор** бачить лише заводи, де `coordinatorId` або `coordinatorIds` містять його `id`. Нова форма часто зберігала **порожні** `coordinatorIds` → рядок у БД є, але **відфільтровано** на сторінці.
