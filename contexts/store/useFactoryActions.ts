@@ -154,9 +154,14 @@ export const useFactoryActions = (
       const row = factoryToInsertPayload(merged);
 
       try {
-        const { data, error } = await supabase.from('factories').insert([row]).select().single();
+        // Прямий insert часто падає на RLS (JWT/anon, нюанси WITH CHECK). RPC SECURITY DEFINER
+        // перевіряє роль у public.users і вставляє рядок надійно.
+        const { data, error } = await supabase.rpc('api_insert_factory', { p_row: row });
         if (error) throw error;
-        const inserted: Factory = { ...(data as Factory) };
+        const raw = data as Factory | Factory[] | null;
+        const one = Array.isArray(raw) ? raw[0] : raw;
+        if (!one) throw new Error('api_insert_factory: порожня відповідь');
+        const inserted: Factory = { ...one };
         addAuditLog('CREATE', 'Заводи', `Додано чернетку заводу\n${factory.name}`);
         setState(prev => ({
           ...prev,
@@ -164,20 +169,34 @@ export const useFactoryActions = (
         }));
         return { ok: true as const };
       } catch (err: unknown) {
+        const e = err as { message?: string; code?: string; details?: string; hint?: string };
         const msg =
           err instanceof Error
             ? err.message
-            : err && typeof err === 'object' && 'message' in err && (err as { message?: string }).message
-              ? String((err as { message: string }).message)
+            : e.message
+              ? String(e.message)
               : JSON.stringify(err);
         console.error('Supabase insert factory error:', err);
         addAuditLog('CREATE', 'Заводи', `Помилка збереження заводу в БД\n${factory.name}`);
-        return {
-          ok: false as const,
-          error: msg.includes('Supabase not configured')
-            ? 'Supabase не налаштовано: задайте VITE_SUPABASE_URL та VITE_SUPABASE_ANON_KEY у .env'
-            : `${msg}. Перевірте RLS, політики INSERT для role authenticated і таблицю factories.`,
-        };
+
+        if (msg.includes('Supabase not configured')) {
+          return {
+            ok: false as const,
+            error: 'Supabase не налаштовано: задайте VITE_SUPABASE_URL та VITE_SUPABASE_ANON_KEY у .env',
+          };
+        }
+
+        const missingRpc =
+          /api_insert_factory|function .* does not exist|Could not find the function|PGRST202/i.test(msg);
+        if (missingRpc) {
+          return {
+            ok: false as const,
+            error:
+              'У проєкті Supabase немає функції public.api_insert_factory. Відкрий SQL Editor і застосуй останню міграцію з репозиторію або створи функцію вручну (див. docs/features/factories.md).',
+          };
+        }
+
+        return { ok: false as const, error: msg };
       }
     },
     [setState, addAuditLog, currentUser?.id, currentUser?.role]

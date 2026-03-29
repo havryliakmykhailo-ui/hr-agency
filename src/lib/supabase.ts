@@ -28,8 +28,14 @@ function createSupabaseFallback(): SupabaseLike {
           signUp: async () => ({ data: null, error: { message: 'Supabase not configured' } }),
           signOut: async () => ({ error: null }),
           getSession: async () => ({ data: { session: null }, error: null }),
+          getUser: async () => ({ data: { user: null }, error: null }),
+          refreshSession: async () => ({ data: { session: null }, error: null }),
           onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
         };
+      }
+
+      if (prop === 'rpc') {
+        return async () => ({ data: null, error: { message: 'Supabase not configured' } });
       }
 
       return undefined;
