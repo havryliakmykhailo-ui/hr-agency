@@ -6,6 +6,7 @@
 |------|--------|
 | [coordinator-supabase-audit.md](./coordinator-supabase-audit.md) | COORDINATOR і записи в Supabase (RLS) |
 | [authentication.md](./authentication.md) | Вхід, вихід, сесія |
+| [auth-auto-confirm.md](./auth-auto-confirm.md) | Автопідтвердження реєстрації (Auth) |
 | [registration-invite-links.md](./registration-invite-links.md) | Реєстрація за посиланням |
 | [global-state-store.md](./global-state-store.md) | Store, завантаження даних, `app_state` |
 | [dashboard.md](./dashboard.md) | Дашборд |

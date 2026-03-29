@@ -118,7 +118,7 @@ export const useUserActions = (
     }
 
     try {
-      const { data: insertedData, error } = await supabase.from('registration_links').insert([{
+      const row = {
         token: newLinkData.token,
         factoryId: newLinkData.factoryId,
         housingId: newLinkData.housingId,
@@ -130,11 +130,28 @@ export const useUserActions = (
         createdAt: newLinkData.createdAt,
         isGlobal: newLinkData.isGlobal,
         role: newLinkData.role
-      }]).select().single();
+      };
 
-      if (error) {
-        console.error('Error saving registration link:', error);
-        return;
+      // Prefer RPC for COORDINATOR: some projects restrict direct INSERT into registration_links.
+      let insertedData: any = null;
+      const rpc = await supabase.rpc('api_insert_registration_link', { p_row: row });
+      if (!rpc.error && rpc.data) {
+        const raw = rpc.data as any[] | any;
+        insertedData = Array.isArray(raw) ? raw[0] : raw;
+      } else if (rpc.error) {
+        const msg = String(rpc.error.message || '');
+        const missingRpc =
+          /api_insert_registration_link|function .* does not exist|Could not find the function|PGRST202/i.test(msg);
+        if (!missingRpc) console.error('api_insert_registration_link error:', rpc.error);
+      }
+
+      if (!insertedData) {
+        const ins = await supabase.from('registration_links').insert([row]).select().single();
+        if (ins.error) {
+          console.error('Error saving registration link:', ins.error);
+          throw ins.error;
+        }
+        insertedData = ins.data;
       }
 
       const newLink: RegistrationLink = {
@@ -147,6 +164,16 @@ export const useUserActions = (
       setState(prev => ({ ...prev, registrationLinks: [newLink, ...prev.registrationLinks] }));
     } catch (err) {
       console.error('Unexpected error saving registration link:', err);
+      const e = err as { message?: string; code?: string };
+      const msg = e?.message || 'Не вдалося створити посилання';
+      const rls =
+        e?.code === '42501' ||
+        /row-level security|violates row-level security|permission denied/i.test(msg);
+      toast.error(
+        rls
+          ? 'RLS блокує INSERT у registration_links. Додай RPC public.api_insert_registration_link або розшир політику для координатора.'
+          : msg
+      );
       return;
     }
   }, [setState, addAuditLog, currentUser?.id]);
@@ -223,6 +250,34 @@ export const useUserActions = (
     let authUserId = undefined;
 
     if (password) {
+      // If Supabase Auth requires confirmations, signup may create an unconfirmed user.
+      // Prefer Edge Function flow that creates a confirmed user via service_role.
+      try {
+        const baseUrl = (import.meta as any)?.env?.VITE_SUPABASE_URL as string | undefined;
+        if (baseUrl) {
+          const url = `${baseUrl.replace(/\/$/, '')}/functions/v1/invite-register-confirm`;
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, email, password }),
+          });
+          if (r.ok) {
+            const data = await r.json().catch(() => ({}));
+            const session = (data as any)?.session;
+            if (session?.access_token && session?.refresh_token) {
+              await supabase.auth.setSession({
+                access_token: session.access_token,
+                refresh_token: session.refresh_token,
+              });
+            }
+            return true;
+          }
+        }
+      } catch (e) {
+        // Fall back to regular signup + DB RPC.
+        console.warn('invite-register-confirm fallback:', e);
+      }
+
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email,
         password,
@@ -514,18 +569,37 @@ export const useUserActions = (
         if (!dbWorker.theme) dbWorker.theme = currentUser.theme || 'light';
       }
 
-      const { data, error } = await supabase
-        .from('users')
-        .insert([dbWorker])
-        .select()
-        .single();
-
-      if (error) {
-        console.error('Supabase insert error:', error);
-        throw error;
+      // Prefer RPC: allows centralized RLS-safe insert in DB (SECURITY DEFINER).
+      // Fallback to direct insert if RPC is not available in this Supabase project.
+      let insertedRow: any = null;
+      const rpc = await supabase.rpc('api_insert_user', { p_row: dbWorker });
+      if (!rpc.error && rpc.data) {
+        const raw = rpc.data as any[] | any;
+        insertedRow = Array.isArray(raw) ? raw[0] : raw;
+      } else if (rpc.error) {
+        const msg = String(rpc.error.message || '');
+        const missingRpc =
+          /api_insert_user|function .* does not exist|Could not find the function|PGRST202/i.test(msg);
+        if (!missingRpc) {
+          console.error('api_insert_user error:', rpc.error);
+        }
       }
 
-      const newUser = data as User;
+      if (!insertedRow) {
+        const { data, error } = await supabase
+          .from('users')
+          .insert([dbWorker])
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Supabase insert error:', error);
+          throw error;
+        }
+        insertedRow = data;
+      }
+
+      const newUser = insertedRow as User;
       
       addAuditLog('CREATE', 'Працівники', `Створено профіль\n${newUser.name}`);
       addNotification({
@@ -539,8 +613,16 @@ export const useUserActions = (
       setState(prev => ({ ...prev, users: [newUser, ...prev.users] }));
     } catch (error) {
       console.error('Помилка при додаванні користувача:', error);
-      const e = error as { message?: string };
-      toast.error(e?.message || 'Не вдалося додати працівника (RLS)');
+      const e = error as { message?: string; code?: string };
+      const msg = e?.message || 'Не вдалося додати працівника (RLS)';
+      const rls =
+        e?.code === '42501' ||
+        /row-level security|violates row-level security|permission denied/i.test(msg);
+      toast.error(
+        rls
+          ? 'RLS блокує INSERT у users для координатора. Використай invite-link або додай RPC public.api_insert_user на Supabase.'
+          : msg
+      );
     }
   }, [setState, addAuditLog, addNotification, currentUser]);
 

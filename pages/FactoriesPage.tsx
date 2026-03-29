@@ -799,7 +799,7 @@ const FactoriesPage: React.FC<{ user: User }> = ({ user }) => {
           </div>
 
           {/* Grid of 3D Flip Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
+          <div className="grid gap-8 items-start [grid-template-columns:repeat(auto-fit,minmax(360px,1fr))]">
             {factories.map(f => (
               <FactoryFlipCard 
                 key={f.id} 
