@@ -157,7 +157,7 @@ export const StoreProvider: React.FC<{
   const {
     addHousing, updateHousing, addRoom, removeRoom, 
     addBed, updateBed, removeBed, assignBed, unassignBed
-  } = useHousingActions(setState, stateRef, addAuditLog);
+  } = useHousingActions(setState, stateRef, addAuditLog, currentUser);
 
   const {
     recalculateForecasts, approveAdvance, rejectAdvance, requestAdvance, updateAdvanceSettings,

@@ -6,6 +6,8 @@
 
 **Структура БД, ER-зв’язки та повний перелік RLS-політик (production):** [docs/DATABASE_RLS_OVERVIEW.md](docs/DATABASE_RLS_OVERVIEW.md).
 
+**COORDINATOR: клієнтські записи в Supabase (аудит і узгодження з RLS):** [docs/features/coordinator-supabase-audit.md](docs/features/coordinator-supabase-audit.md).
+
 **Окрема документація по кожному модулю/фічі:** [docs/features/README.md](docs/features/README.md).
 
 ## Підключення Supabase

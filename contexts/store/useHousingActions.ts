@@ -6,10 +6,15 @@ import { supabase } from '../../src/lib/supabase';
 export const useHousingActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
   stateRef: MutableRefObject<StoreState>,
-  addAuditLog: (action: string, entity: string, details: string) => void
+  addAuditLog: (action: string, entity: string, details: string) => void,
+  currentUser: User | null
 ) => {
   const addHousing = useCallback(async (housing: Omit<Housing, 'id'>) => {
     try {
+      let coordinatorId = housing.coordinatorId;
+      if (!coordinatorId && currentUser?.role === 'COORDINATOR') {
+        coordinatorId = currentUser.id;
+      }
       const dbHousing = {
         address: housing.address,
         capacity: housing.capacity,
@@ -18,7 +23,7 @@ export const useHousingActions = (
         type: housing.type,
         pricePerMonth: housing.pricePerMonth,
         fixedPriceTotal: housing.fixedPriceTotal,
-        coordinatorId: housing.coordinatorId,
+        coordinatorId,
         amenities: housing.amenities
       };
       const { data, error } = await supabase.from('housing').insert([dbHousing]).select().single();
@@ -43,7 +48,7 @@ export const useHousingActions = (
         housing: [{ ...housing, id: `h${Date.now()}` }, ...prev.housing]
       }));
     }
-  }, [setState, addAuditLog]);
+  }, [setState, addAuditLog, currentUser?.id, currentUser?.role]);
 
   const updateHousing = useCallback(async (id: string, data: Partial<Housing>) => {
     const current = stateRef.current;

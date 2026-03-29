@@ -111,6 +111,12 @@ export const useUserActions = (
       status: 'ACTIVE' as const
     };
 
+    const createdBy = newLinkData.createdBy ?? currentUser?.id;
+    if (!createdBy) {
+      console.error('generateInviteLink: немає createdBy і currentUser');
+      return;
+    }
+
     try {
       const { data: insertedData, error } = await supabase.from('registration_links').insert([{
         token: newLinkData.token,
@@ -119,7 +125,7 @@ export const useUserActions = (
         expiresAt: newLinkData.expiresAt,
         maxUses: newLinkData.maxUses,
         currentUses: newLinkData.currentUses,
-        createdBy: newLinkData.createdBy,
+        createdBy,
         status: newLinkData.status,
         createdAt: newLinkData.createdAt,
         isGlobal: newLinkData.isGlobal,
@@ -133,7 +139,8 @@ export const useUserActions = (
 
       const newLink: RegistrationLink = {
         ...newLinkData,
-        id: insertedData.id
+        id: insertedData.id,
+        createdBy
       };
 
       addAuditLog('CREATE', 'Доступи', `Згенеровано запрошення\nРоль: ${data.role}`);
@@ -142,7 +149,7 @@ export const useUserActions = (
       console.error('Unexpected error saving registration link:', err);
       return;
     }
-  }, [setState, addAuditLog]);
+  }, [setState, addAuditLog, currentUser?.id]);
 
   const updateInviteLinkStatus = useCallback(async (id: string, status: RegistrationLink['status']) => {
     try {
@@ -497,9 +504,15 @@ export const useUserActions = (
 
   const addUser = useCallback(async (worker: Omit<User, 'id'>) => {
     try {
-      const dbWorker = {
-        ...worker
-      };
+      // Для COORDINATOR INSERT у public.users зазвичай дозволений лише тоді,
+      // коли новий WORKER явно прив'язаний до координатора (WITH CHECK у RLS).
+      const dbWorker: Record<string, unknown> = { ...worker };
+      if (currentUser?.role === 'COORDINATOR') {
+        if (!dbWorker.coordinatorId) dbWorker.coordinatorId = currentUser.id;
+        if (!dbWorker.role) dbWorker.role = 'WORKER';
+        if (!dbWorker.status) dbWorker.status = 'ACTIVE';
+        if (!dbWorker.theme) dbWorker.theme = currentUser.theme || 'light';
+      }
 
       const { data, error } = await supabase
         .from('users')
@@ -526,8 +539,10 @@ export const useUserActions = (
       setState(prev => ({ ...prev, users: [newUser, ...prev.users] }));
     } catch (error) {
       console.error('Помилка при додаванні користувача:', error);
+      const e = error as { message?: string };
+      toast.error(e?.message || 'Не вдалося додати працівника (RLS)');
     }
-  }, [setState, addAuditLog, addNotification]);
+  }, [setState, addAuditLog, addNotification, currentUser]);
 
   return {
     regenerateGlobalLink,
