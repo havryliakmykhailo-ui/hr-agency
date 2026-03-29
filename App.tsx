@@ -347,7 +347,7 @@ const MainLayout: React.FC<{ user: User, onLogout: () => void }> = ({ user, onLo
           </div>
         </header>
 
-        <main className={`flex-1 overflow-x-hidden overflow-y-auto scroll-smooth bg-surface-50 dark:bg-surface-950 relative ${currentView === 'CHATS' ? 'p-0' : 'p-6 sm:p-10'} ${activeUser.role !== 'WORKER' ? 'pb-24 md:pb-10' : ''}`}>
+        <main className={`flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth bg-surface-50 dark:bg-surface-950 relative ${currentView === 'CHATS' ? 'p-0' : 'p-6 sm:p-10'} ${activeUser.role !== 'WORKER' ? 'pb-24 md:pb-10' : ''}`}>
           {/* Mobile Glass Background Blobs */}
           <div className="md:hidden fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
             <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-brand-400/20 dark:bg-brand-600/20 blur-[60px] mix-blend-multiply dark:mix-blend-screen opacity-70"></div>
@@ -355,7 +355,7 @@ const MainLayout: React.FC<{ user: User, onLogout: () => void }> = ({ user, onLo
             <div className="absolute bottom-[-10%] left-[10%] w-[70vw] h-[70vw] rounded-full bg-purple-400/20 dark:bg-purple-600/20 blur-[60px] mix-blend-multiply dark:mix-blend-screen opacity-60"></div>
           </div>
           
-          <div className={`mx-auto animate-fade-in-up h-full relative z-10 ${currentView === 'CHATS' ? 'max-w-none' : 'max-w-[1400px]'}`}>
+          <div className={`mx-auto animate-fade-in-up min-h-0 flex flex-1 flex-col relative z-10 ${currentView === 'CHATS' ? 'max-w-none' : 'max-w-[1400px]'}`}>
             {renderContent()}
           </div>
         </main>

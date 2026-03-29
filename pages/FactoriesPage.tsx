@@ -332,9 +332,15 @@ const FactoryFormView: React.FC<{
   const isEdit = !!factory?.id;
   const allCoordinators = users.filter(u => u.role === 'COORDINATOR');
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await Promise.resolve(onSave(formData));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const toggleCoordinator = (cId: string) => {
@@ -346,8 +352,8 @@ const FactoryFormView: React.FC<{
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 animate-fade-in">
-      <div className="flex items-center gap-4 mb-8 shrink-0">
+    <div className="w-full animate-fade-in">
+      <div className="flex items-center gap-4 mb-6 shrink-0">
         <button 
           onClick={onClose} 
           className="p-3 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl hover:bg-surface-50 dark:hover:bg-surface-800 transition-all active:scale-95"
@@ -361,8 +367,8 @@ const FactoryFormView: React.FC<{
         </div>
       </div>
       
-      <form onSubmit={handleSave} className="flex-1 flex flex-col min-h-0 gap-0 max-w-5xl mx-auto w-full">
-         <div className="space-y-8 flex-1 overflow-y-auto min-h-0 pr-1 pb-4 custom-scrollbar">
+      {/* Один потік з main: кнопки в кінці форми, без окремого flex-футера — інакше на мобільному зона скролу стискається і панель «плаває» поверх полів */}
+      <form onSubmit={handleSave} className="max-w-5xl mx-auto w-full space-y-8 overflow-x-hidden pr-1 pb-32 md:pb-10">
            {/* Basic Info */}
            <div className="bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-[2rem] p-6 sm:p-8 shadow-sm">
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -618,37 +624,35 @@ const FactoryFormView: React.FC<{
                )}
              </div>
            </div>
-         </div>
 
-         {/* Дії в потоці документа (без fixed — інакше з’їжджає при overflow/sidebar) */}
-         <div className="shrink-0 mt-8 pt-6 border-t border-surface-200 dark:border-surface-800 bg-surface-50/80 dark:bg-surface-950/80 backdrop-blur-sm rounded-2xl px-3 sm:px-4 py-4">
-           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-4 w-full max-w-full">
-             <div className="min-w-0 flex justify-center sm:justify-start">
+         <div className="mt-2 rounded-2xl bg-white dark:bg-surface-900 p-4 sm:p-5 shadow-sm border border-surface-200 dark:border-surface-800">
+           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between w-full">
+             <div className="min-w-0 order-2 sm:order-1 sm:flex sm:justify-start">
                {isEdit && onDelete ? (
                  <button 
                    type="button" 
                    onClick={() => onDelete(factory.id as string)} 
-                   className="text-xs font-black uppercase tracking-widest text-red-500 px-4 sm:px-6 py-3 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-all active:scale-95 border border-transparent hover:border-red-100 dark:hover:border-red-900/30"
+                   className="text-xs font-black uppercase tracking-widest text-red-500 px-2 sm:px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-all active:scale-95"
                  >
                    Видалити завод
                  </button>
                ) : (
-                 <span className="hidden sm:inline text-[10px] font-bold text-surface-400 uppercase tracking-widest truncate max-w-[14rem]" aria-hidden />
+                 <span className="sr-only">Новий завод</span>
                )}
              </div>
-             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 w-full sm:w-auto min-w-0">
+             <div className="flex flex-row flex-wrap items-stretch sm:items-center justify-end gap-2 sm:gap-3 w-full sm:w-auto order-1 sm:order-2">
                <button 
                  type="button" 
                  onClick={onClose}
                  disabled={isSaving}
-                 className="min-w-0 px-5 sm:px-8 py-3.5 rounded-2xl text-xs font-black uppercase tracking-widest text-surface-600 dark:text-surface-300 bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700 transition-all active:scale-95 disabled:opacity-50"
+                 className="flex-1 sm:flex-initial min-w-[8rem] px-4 sm:px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-surface-700 dark:text-surface-200 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 hover:bg-surface-100 dark:hover:bg-surface-800 transition-all disabled:opacity-50"
                >
                  Скасувати
                </button>
                <button 
                  type="submit" 
                  disabled={isSaving}
-                 className="min-w-0 bg-brand-600 text-white text-xs font-black uppercase tracking-widest px-6 sm:px-10 py-3.5 rounded-2xl shadow-xl shadow-brand-500/20 hover:bg-brand-700 hover:shadow-brand-500/40 active:scale-95 transition-all disabled:opacity-60"
+                 className="flex-1 sm:flex-initial min-w-[10rem] px-4 sm:px-8 py-3 rounded-xl bg-brand-600 text-white text-xs font-black uppercase tracking-widest shadow-md hover:bg-brand-700 transition-all disabled:opacity-60"
                >
                  {isSaving ? 'Збереження…' : 'Зберегти зміни'}
                </button>
@@ -752,7 +756,7 @@ const FactoriesPage: React.FC<{ user: User }> = ({ user }) => {
   return (
     <>
       {modalFactory ? (
-        <div className="flex flex-col min-h-0 max-h-[calc(100dvh-5rem)] md:max-h-[calc(100dvh-4rem)]">
+        <div className="w-full min-w-0">
           <FactoryFormView 
             factory={modalFactory}
             users={users}

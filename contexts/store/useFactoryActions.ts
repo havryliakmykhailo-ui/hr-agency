@@ -154,14 +154,21 @@ export const useFactoryActions = (
       const row = factoryToInsertPayload(merged);
 
       try {
-        // Прямий insert часто падає на RLS (JWT/anon, нюанси WITH CHECK). RPC SECURITY DEFINER
-        // перевіряє роль у public.users і вставляє рядок надійно.
-        const { data, error } = await supabase.rpc('api_insert_factory', { p_row: row });
-        if (error) throw error;
-        const raw = data as Factory | Factory[] | null;
-        const one = Array.isArray(raw) ? raw[0] : raw;
-        if (!one) throw new Error('api_insert_factory: порожня відповідь');
-        const inserted: Factory = { ...one };
+        // 1) RPC (обходить частину нюансів); 2) прямий insert — нова політика factories_insert у БД дозволяє OWNER/COORDINATOR
+        let inserted: Factory | null = null;
+        const rpc = await supabase.rpc('api_insert_factory', { p_row: row });
+        if (!rpc.error && rpc.data) {
+          const raw = rpc.data as Factory | Factory[] | null;
+          const one = Array.isArray(raw) ? raw[0] : raw;
+          if (one) inserted = { ...one };
+        }
+        if (!inserted) {
+          const ins = await supabase.from('factories').insert([row]).select().single();
+          if (ins.error) throw ins.error;
+          if (!ins.data) throw new Error('insert factories: порожня відповідь');
+          inserted = { ...(ins.data as Factory) };
+        }
+        if (!inserted) throw new Error('factories: не вдалося створити рядок');
         addAuditLog('CREATE', 'Заводи', `Додано чернетку заводу\n${factory.name}`);
         setState(prev => ({
           ...prev,
