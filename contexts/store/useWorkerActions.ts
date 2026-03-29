@@ -1,0 +1,250 @@
+import React, { useCallback, MutableRefObject } from 'react';
+import { StoreState } from './types';
+import { 
+  WorkerNote, WorkerGeneratedDocument, WorkerRequest, WorkerDocument, User, AppNotification 
+} from '../../types';
+
+export const useWorkerActions = (
+  setState: React.Dispatch<React.SetStateAction<StoreState>>,
+  stateRef: MutableRefObject<StoreState>,
+  addAuditLog: (action: string, entity: string, details: string) => void,
+  addNotification: (notif: Omit<AppNotification, 'id' | 'isRead' | 'createdAt'>) => void,
+  currentUser: User | null
+) => {
+  const addWorkerNote = useCallback((note: Omit<WorkerNote, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const newNote: WorkerNote = {
+      ...note,
+      id: `wn${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    
+    addNotification({
+      userId: 'all',
+      title: 'Нова нотатка',
+      message: `Додано нотатку до профілю працівника`,
+      type: 'INFO',
+      linkTo: '#worker-' + note.workerId
+    });
+    
+    setState(prev => ({ ...prev, workerNotes: [newNote, ...prev.workerNotes] }));
+  }, [setState, addNotification]);
+
+  const updateWorkerNote = useCallback((id: string, data: Partial<WorkerNote>) => {
+    setState(prev => ({
+      ...prev,
+      workerNotes: prev.workerNotes.map(n => n.id === id ? { ...n, ...data, updatedAt: new Date().toISOString() } : n)
+    }));
+  }, [setState]);
+
+  const deleteWorkerNote = useCallback((id: string) => {
+    setState(prev => ({ ...prev, workerNotes: prev.workerNotes.filter(n => n.id !== id) }));
+  }, [setState]);
+
+  const addWorkerGeneratedDocument = useCallback((doc: Omit<WorkerGeneratedDocument, 'id' | 'generatedAt'>) => {
+    const newDoc: WorkerGeneratedDocument = {
+      ...doc,
+      id: crypto.randomUUID(),
+      generatedAt: new Date().toISOString()
+    };
+    setState(prev => ({ ...prev, workerGeneratedDocuments: [newDoc, ...prev.workerGeneratedDocuments] }));
+    return newDoc;
+  }, [setState]);
+
+  const updateWorkerGeneratedDocument = useCallback((id: string, data: Partial<WorkerGeneratedDocument>) => {
+    setState(prev => ({
+      ...prev,
+      workerGeneratedDocuments: prev.workerGeneratedDocuments.map(d => d.id === id ? { ...d, ...data } : d)
+    }));
+  }, [setState]);
+
+  const deleteWorkerGeneratedDocument = useCallback((id: string) => {
+    setState(prev => ({ ...prev, workerGeneratedDocuments: prev.workerGeneratedDocuments.filter(d => d.id !== id) }));
+  }, [setState]);
+
+  const addWorkerRequest = useCallback((req: Omit<WorkerRequest, 'id' | 'status' | 'createdAt'>) => {
+    const current = stateRef.current;
+    const worker = current.users.find(u => u.id === req.workerId);
+    
+    const newReq: WorkerRequest = {
+      ...req,
+      id: `wr${Date.now()}`,
+      status: 'NEW',
+      createdAt: new Date().toISOString()
+    };
+
+    if (worker?.coordinatorId) {
+      addNotification({
+        userId: worker.coordinatorId,
+        title: 'Нова заявка',
+        message: `${worker.name}: ${req.type}`,
+        type: 'INFO',
+        linkTo: 'REQUESTS'
+      });
+    }
+    const owners = current.users.filter(u => u.role === 'OWNER');
+    owners.forEach(o => {
+       addNotification({
+        userId: o.id,
+        title: 'Нова заявка',
+        message: `${worker?.name}: ${req.type}`,
+        type: 'INFO',
+        linkTo: 'REQUESTS'
+      });
+    });
+
+    setState(prev => ({ ...prev, workerRequests: [newReq, ...prev.workerRequests] }));
+    addAuditLog('CREATE', 'Заявки', `Нова заявка: ${req.type} від ${worker?.name}`);
+  }, [setState, stateRef, addAuditLog, addNotification]);
+
+  const updateWorkerRequest = useCallback((id: string, data: Partial<WorkerRequest>) => {
+    const current = stateRef.current;
+    const req = current.workerRequests.find(r => r.id === id);
+    if (!req) return;
+    
+    if (data.status && data.status !== req.status) {
+       addNotification({
+         userId: req.workerId,
+         title: 'Оновлення заявки',
+         message: `Ваша заявка ${req.type} змінила статус на ${data.status}`,
+         type: data.status === 'APPROVED' ? 'SUCCESS' : data.status === 'REJECTED' ? 'ERROR' : 'INFO',
+         linkTo: 'REQUESTS'
+       });
+       addAuditLog('STATUS CHANGE', 'Заявки', `Статус змінено: ${req.type} -> ${data.status}`);
+    }
+
+    setState(prev => ({
+      ...prev,
+      workerRequests: prev.workerRequests.map(r => r.id === id ? { ...r, ...data, updatedAt: new Date().toISOString() } : r)
+    }));
+  }, [setState, stateRef, addAuditLog, addNotification]);
+
+  const addDocument = useCallback((doc: Omit<WorkerDocument, 'id' | 'status' | 'uploadDate'>) => {
+    const newDoc: WorkerDocument = {
+      ...doc,
+      id: `d${Date.now()}`,
+      status: 'UPLOADED',
+      uploadDate: new Date().toISOString()
+    };
+    
+    addAuditLog('UPLOAD', 'Документи', `Завантажено документ: ${doc.type}`);
+    
+    setState(prev => ({ ...prev, documents: [newDoc, ...prev.documents] }));
+
+    setTimeout(() => {
+       const extracted = { number: `DOC${Date.now()}`, expiry: '2030-01-01' };
+       setState(prev => ({
+         ...prev,
+         documents: prev.documents.map(d => d.id === newDoc.id ? { 
+           ...d, 
+           status: 'OCR_DONE', 
+           extractedFieldsJson: JSON.stringify(extracted) 
+         } : d)
+       }));
+       
+       const current = stateRef.current;
+       const worker = current.users.find(u => u.id === doc.workerId);
+       
+       addNotification({
+         userId: 'all',
+         title: 'Новий документ',
+         message: `${worker?.name || 'Працівник'} завантажив ${doc.type}`,
+         type: 'INFO',
+         linkTo: 'DOCUMENTS'
+       });
+       
+       if (worker?.coordinatorId) {
+         addNotification({
+           userId: worker.coordinatorId,
+           title: 'Новий документ',
+           message: `${worker.name} завантажив ${doc.type}`,
+           type: 'INFO',
+           linkTo: 'DOCUMENTS'
+         });
+       }
+    }, 2000);
+  }, [setState, stateRef, addAuditLog, addNotification]);
+
+  const updateDocument = useCallback((id: string, data: Partial<WorkerDocument>) => {
+    const current = stateRef.current;
+    const doc = current.documents.find(d => d.id === id);
+    if (!doc) return;
+
+    if (data.status === 'APPROVED' && doc.status !== 'APPROVED') {
+       const worker = current.users.find(u => u.id === doc.workerId);
+       if (worker) {
+          addAuditLog('SYSTEM', 'Документи', `Дані з документу ${doc.type} перенесено в профіль ${worker.name}`);
+          addNotification({
+            userId: doc.workerId,
+            title: 'Документ прийнято',
+            message: `Ваш документ ${doc.type} перевірено та схвалено.`,
+            type: 'SUCCESS',
+            linkTo: 'DOCUMENTS'
+          });
+       }
+    } else if (data.status === 'NEEDS_FIX' || data.status === 'EXPIRED') {
+       addNotification({
+            userId: doc.workerId,
+            title: 'Проблема з документом',
+            message: `Ваш документ ${doc.type} ${data.status === 'EXPIRED' ? 'протерміновано' : 'потребує виправлення'}.`,
+            type: 'ERROR',
+            linkTo: 'DOCUMENTS'
+       });
+       
+       addNotification({
+         userId: 'all',
+         title: 'Проблема з документом',
+         message: `Документ ${doc.type} працівника потребує уваги.`,
+         type: 'WARNING',
+         linkTo: 'DOCUMENTS'
+       });
+    }
+
+    setState(prev => ({
+      ...prev,
+      documents: prev.documents.map(d => d.id === id ? { ...d, ...data, reviewedAt: new Date().toISOString(), reviewedBy: currentUser?.id } : d)
+    }));
+  }, [setState, stateRef, addAuditLog, addNotification, currentUser]);
+
+  const approveVerification = useCallback((workerId: string) => {
+    addAuditLog('STATUS CHANGE', 'Доступи', `Worker Verified\nID: ${workerId}`);
+    setState(prev => ({
+      ...prev,
+      users: prev.users.map(u => u.id === workerId ? { ...u, verificationStatus: 'VERIFIED', fixFields: [], fixComment: '' } : u)
+    }));
+    addNotification({ userId: workerId, title: 'Дані підтверджено', message: 'Координатор підтвердив ваші дані. Все вірно.', type: 'SUCCESS' });
+  }, [setState, addAuditLog, addNotification]);
+
+  const rejectVerification = useCallback((workerId: string, fields: string[], comment: string) => {
+    addAuditLog('STATUS CHANGE', 'Доступи', `Worker Need Fix\nID: ${workerId}`);
+    setState(prev => ({
+      ...prev,
+      users: prev.users.map(u => u.id === workerId ? { ...u, verificationStatus: 'NEED_FIX', fixFields: fields, fixComment: comment } : u)
+    }));
+    addNotification({ userId: workerId, title: 'Потрібно виправити дані', message: `Поля: ${fields.join(', ')}. Коментар: ${comment}`, type: 'ERROR' });
+  }, [setState, addAuditLog, addNotification]);
+
+  const submitFixes = useCallback((workerId: string, updates: Partial<User>) => {
+    addAuditLog('EDIT', 'Працівники', `Worker Submitted Fixes\nID: ${workerId}`);
+    setState(prev => ({
+      ...prev,
+      users: prev.users.map(u => u.id === workerId ? { ...u, ...updates, verificationStatus: 'PENDING' } : u)
+    }));
+  }, [setState, addAuditLog]);
+
+  return {
+    addWorkerNote,
+    updateWorkerNote,
+    deleteWorkerNote,
+    addWorkerGeneratedDocument,
+    updateWorkerGeneratedDocument,
+    deleteWorkerGeneratedDocument,
+    addWorkerRequest,
+    updateWorkerRequest,
+    addDocument,
+    updateDocument,
+    approveVerification,
+    rejectVerification,
+    submitFixes
+  };
+};

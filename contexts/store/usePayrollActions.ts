@@ -1,0 +1,514 @@
+import React, { useCallback, MutableRefObject } from 'react';
+import { StoreState } from './types';
+import { 
+  Advance, AdvanceSettings, PayrollBatch, PayrollLine, Payroll, PayrollFile, 
+  PayrollHistory, PayrollCoefficient, PayrollTemplate, User, AppNotification 
+} from '../../types';
+
+export const usePayrollActions = (
+  setState: React.Dispatch<React.SetStateAction<StoreState>>,
+  stateRef: MutableRefObject<StoreState>,
+  addAuditLog: (action: string, entity: string, details: string) => void,
+  addNotification: (notif: Omit<AppNotification, 'id' | 'isRead' | 'createdAt'>) => void,
+  currentUser: User | null
+) => {
+  const recalculateForecasts = useCallback(() => {
+    setState(prev => {
+      const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 7);
+      
+      const newPayrolls = [...prev.payrolls.filter(p => p.status !== 'FORECAST')];
+      const activeWorkers = prev.users.filter(u => u.role === 'WORKER' && u.status === 'ACTIVE' && (!u.isLeaving || u.leaveStatus === 'PENDING'));
+
+      activeWorkers.forEach(worker => {
+        const factory = prev.factories.find(f => f.id === worker.factoryId);
+        const hoursToUse = worker.avgHours || factory?.avgHours || 160; 
+        const baseSalary = hoursToUse * (worker.hourlyRate || 150);
+
+        const projectedAdvances = prev.advances
+          .filter(a => a.workerId === worker.id && a.status === 'APPROVED' && a.date.startsWith(nextMonth))
+          .reduce((sum, a) => sum + a.amount, 0);
+        
+        const hType = worker.housingType || 'DEDUCTED';
+        const hAmt = worker.housingAmount || 0;
+        const housingDeductions = hType === 'DEDUCTED' && worker.housingId ? hAmt : 0;
+        const housingCompensation = hType === 'COMPENSATED' ? hAmt : 0;
+
+        newPayrolls.push({
+          id: `f-${worker.id}-${nextMonth}`,
+          workerId: worker.id,
+          factoryId: worker.factoryId,
+          month: nextMonth,
+          workedHours: hoursToUse,
+          hourlyRate: worker.hourlyRate || 150,
+          baseSalary,
+          advanceDeductions: projectedAdvances,
+          housingType: hType,
+          housingDeductions,
+          housingCompensation,
+          netPay: baseSalary - projectedAdvances - housingDeductions + housingCompensation,
+          status: 'FORECAST'
+        });
+      });
+
+      return { ...prev, payrolls: newPayrolls };
+    });
+  }, [setState]);
+
+  const approveAdvance = useCallback((id: string) => {
+    const current = stateRef.current;
+    const advance = current.advances.find(a => a.id === id);
+    const worker = current.users.find(u => u.id === advance?.workerId);
+    
+    if (advance) {
+      addAuditLog('PAYMENT', 'Аванси', `Аванс видано\n${worker?.name || 'Невідомо'}\n${advance.amount} CZK`);
+      
+      addNotification({
+        userId: 'all',
+        title: 'Аванс видано',
+        message: `Видано аванс працівнику ${worker?.name || 'Невідомо'} на суму ${advance.amount} CZK`,
+        type: 'SUCCESS',
+        linkTo: 'FINANCE'
+      });
+      
+      if (worker) {
+        addNotification({
+          userId: worker.id,
+          title: 'Аванс схвалено',
+          message: `Ваш запит на аванс (${advance.amount} CZK) схвалено.`,
+          type: 'SUCCESS',
+          linkTo: 'FINANCE'
+        });
+      }
+    }
+
+    setState(prev => {
+      const adv = prev.advances.find(a => a.id === id);
+      if (!adv) return prev;
+      
+      const wrk = prev.users.find(u => u.id === adv.workerId);
+      const fct = prev.factories.find(f => f.id === wrk?.factoryId);
+      
+      const workerName = wrk?.name || 'Unknown';
+      const factoryName = fct?.name || 'Factory';
+      const dateParts = adv.date.split('-');
+      const formattedDate = dateParts.length === 3 ? `${dateParts[2]}.${dateParts[1]}.${dateParts[0]}` : adv.date;
+      
+      const msg = `Avans ${factoryName} ${formattedDate} ${workerName}`;
+      const amountStr = adv.amount.toFixed(2);
+      const validMockIban = 'CZ6508000000192000145399'; 
+      
+      const spaydString = `SPD*1.0*ACC:${validMockIban}*RN:${workerName}*AM:${amountStr}*CC:${adv.currency}*MSG:${msg}`;
+      
+      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&margin=4&data=${encodeURIComponent(spaydString)}`;
+ 
+      const updatedAdvances = prev.advances.map(a => a.id === id ? { 
+        ...a, 
+        status: 'APPROVED' as const, 
+        qrCodeUrl: qrUrl
+      } : a);
+
+      return { ...prev, advances: updatedAdvances };
+    });
+    recalculateForecasts(); 
+  }, [setState, stateRef, addAuditLog, addNotification, recalculateForecasts]);
+
+  const rejectAdvance = useCallback((id: string) => {
+    const current = stateRef.current;
+    const advance = current.advances.find(a => a.id === id);
+    const worker = current.users.find(u => u.id === advance?.workerId);
+    addAuditLog('STATUS CHANGE', 'Аванси', `Відхилено аванс\n${worker?.name || 'Невідомо'}\n${advance?.amount || 0} CZK`);
+    
+    setState(prev => ({
+      ...prev,
+      advances: prev.advances.map(a => a.id === id ? { ...a, status: 'REJECTED' } : a)
+    }));
+
+    if (advance?.workerId) {
+      addNotification({
+        userId: advance.workerId,
+        title: 'Аванс відхилено',
+        message: `Ваш запит на аванс (${advance.amount} CZK) відхилено.`,
+        type: 'ERROR',
+        linkTo: 'FINANCE'
+      });
+    }
+  }, [setState, stateRef, addAuditLog, addNotification]);
+
+  const requestAdvance = useCallback((workerId: string, amount: number) => {
+    const current = stateRef.current;
+    const worker = current.users.find(u => u.id === workerId);
+    if (!worker) return;
+
+    addAuditLog('CREATE', 'Аванси', `Запит авансу\n${worker?.name || 'Невідомо'}\n${amount} CZK`);
+
+    const newAdvance: Advance = {
+      id: `a${Date.now()}`,
+      workerId,
+      amount,
+      currency: 'CZK',
+      status: 'PENDING',
+      date: new Date().toISOString().split('T')[0],
+      givenByUserId: currentUser?.id
+    };
+
+    if (worker.coordinatorId) {
+      addNotification({
+        userId: worker.coordinatorId,
+        title: 'Запит авансу',
+        message: `${worker.name} просить ${amount} CZK`,
+        type: 'INFO',
+        linkTo: 'FINANCE'
+      });
+    }
+
+    setState(prev => ({ ...prev, advances: [newAdvance, ...prev.advances] }));
+  }, [setState, stateRef, addAuditLog, addNotification, currentUser]);
+
+  const updateAdvanceSettings = useCallback((settings: AdvanceSettings) => {
+    addAuditLog('EDIT', 'Аванси', `Змінено налаштування видачі\n${settings.amount} CZK / ${settings.days}`);
+    setState(prev => ({ ...prev, advanceSettings: settings }));
+  }, [setState, addAuditLog]);
+
+  const addPayrollBatch = useCallback((batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => {
+    const newBatchId = `pb${Date.now()}`;
+    const newBatch: PayrollBatch = {
+      ...batch,
+      id: newBatchId,
+      status: 'DRAFT',
+      createdAt: new Date().toISOString()
+    };
+    
+    const newLines: PayrollLine[] = lines.map((line, idx) => ({
+      ...line,
+      id: `pl${Date.now()}_${idx}`,
+      batchId: newBatchId
+    }));
+
+    addAuditLog('CREATE', 'Зарплати', `Завантажено відомість\nМісяць: ${batch.month}`);
+    setState(prev => ({
+      ...prev,
+      payrollBatches: [newBatch, ...prev.payrollBatches],
+      payrollLines: [...prev.payrollLines, ...newLines]
+    }));
+  }, [setState, addAuditLog]);
+
+  const updatePayrollBatch = useCallback((id: string, data: Partial<PayrollBatch>) => {
+    setState(prev => ({
+      ...prev,
+      payrollBatches: prev.payrollBatches.map(b => b.id === id ? { ...b, ...data } : b)
+    }));
+  }, [setState]);
+
+  const applyPayrollBatch = useCallback((batchId: string) => {
+    const current = stateRef.current;
+    const batch = current.payrollBatches.find(b => b.id === batchId);
+    if (!batch) return;
+
+    const lines = current.payrollLines.filter(l => l.batchId === batchId);
+    
+    addAuditLog('APPLY', 'Зарплати', `Застосовано відомість\nМісяць: ${batch.month}`);
+    
+    addNotification({
+      userId: 'all',
+      title: 'Зарплату нараховано',
+      message: `Застосовано відомість за ${batch.month}`,
+      type: 'SUCCESS',
+      linkTo: 'FINANCE'
+    });
+
+    setState(prev => {
+      const newPayrolls = [...prev.payrolls];
+      const newAdvances = [...prev.advances];
+
+      lines.forEach(line => {
+        const existingIdx = newPayrolls.findIndex(p => p.workerId === line.workerId && p.month === batch.month);
+        const payrollData: Payroll = {
+          id: existingIdx > -1 ? newPayrolls[existingIdx].id : `p_${batch.month}_${line.workerId}`,
+          workerId: line.workerId,
+          factoryId: batch.factoryId,
+          month: batch.month,
+          workedHours: line.hours,
+          hourlyRate: line.rate,
+          baseSalary: (line.hours || 0) * (line.rate || 0),
+          advanceDeductions: line.detectedAdvancesTotal || 0,
+          housingType: 'DEDUCTED', 
+          housingDeductions: 0,
+          netPay: line.net,
+          status: 'PAID'
+        };
+
+        if (existingIdx > -1) {
+          newPayrolls[existingIdx] = { ...newPayrolls[existingIdx], ...payrollData };
+        } else {
+          newPayrolls.push(payrollData);
+        }
+
+        addNotification({
+          userId: line.workerId,
+          title: 'Зарплата нарахована',
+          message: `Ваша зарплата за ${batch.month} у розмірі ${line.net} CZK була нарахована.`,
+          type: 'SUCCESS',
+          linkTo: 'FINANCE'
+        });
+
+        const advancesToDeduct = newAdvances.filter(a => 
+          a.workerId === line.workerId && 
+          (a.status === 'APPROVED' || a.status === 'PAID') &&
+          a.date.startsWith(batch.month) &&
+          !a.deductedFromSalary
+        );
+
+        advancesToDeduct.forEach(adv => {
+           const idx = newAdvances.findIndex(a => a.id === adv.id);
+           if (idx > -1) {
+             newAdvances[idx] = {
+               ...newAdvances[idx],
+               deductedFromSalary: true,
+               deductedMonth: batch.month,
+               deductedPayrollBatchId: batch.id,
+               deductedAt: new Date().toISOString(),
+               deductedBy: currentUser?.id || 'system'
+             };
+             
+             addNotification({
+                userId: adv.workerId,
+                title: 'Аванс вирахувано',
+                message: `Аванс ${adv.amount} CZK вирахувано із зарплати за ${batch.month}`,
+                type: 'INFO',
+                linkTo: 'FINANCE'
+             });
+           }
+        });
+      });
+
+      return {
+        ...prev,
+        payrollBatches: prev.payrollBatches.map(b => b.id === batchId ? { ...b, status: 'APPLIED' } : b),
+        payrolls: newPayrolls,
+        advances: newAdvances
+      };
+    });
+  }, [setState, stateRef, addAuditLog, currentUser, addNotification]);
+
+  const confirmPayroll = useCallback((id: string) => {
+    const current = stateRef.current;
+    const payroll = current.payrolls.find(p => p.id === id);
+    const workerName = current.users.find(u => u.id === payroll?.workerId)?.name || 'Невідомо';
+
+    if (payroll) {
+      addAuditLog('PAYMENT', 'Зарплати', `Виплачено зарплату\n${workerName}\n${payroll.netPay} CZK`);
+      
+      if (payroll.workerId) {
+        addNotification({
+          userId: payroll.workerId,
+          title: 'Зарплата виплачена',
+          message: `Ваша зарплата за ${payroll.month} у розмірі ${payroll.netPay} CZK була виплачена.`,
+          type: 'SUCCESS',
+          linkTo: 'FINANCE'
+        });
+      }
+    }
+
+    setState(prev => {
+      const p = prev.payrolls.find(px => px.id === id);
+      if (!p) return prev;
+
+      const advIds = p.advanceIds || [];
+      const updatedAdvances = prev.advances.map(a => 
+        advIds.includes(a.id) ? { ...a, status: 'PAID' as const, payrollId: p.id } : a
+      );
+
+      const now = new Date().toISOString();
+      const updatedPayrolls = prev.payrolls.map(px => 
+        px.id === id ? { 
+          ...px, 
+          status: 'PAID' as const,
+          paymentDate: now,
+          statusUpdatedAt: now,
+          statusChangedBy: currentUser?.id || 'system'
+        } : px
+      );
+
+      return { ...prev, advances: updatedAdvances, payrolls: updatedPayrolls };
+    });
+  }, [setState, stateRef, addAuditLog, currentUser, addNotification]);
+
+  const updatePayroll = useCallback((id: string, data: Partial<Payroll>) => {
+    const current = stateRef.current;
+    const oldP = current.payrolls.find(p => p.id === id);
+    const workerName = current.users.find(u => u.id === oldP?.workerId)?.name || 'Невідомо';
+
+    if (oldP && data.netPay !== undefined && oldP.netPay !== data.netPay) {
+      addAuditLog('EDIT', 'Зарплати', `Зарплата змінена\n${workerName}\n${oldP.netPay} -> ${data.netPay}`);
+    } else {
+      addAuditLog('EDIT', 'Зарплати', `Оновлено деталі ЗП\n${workerName}`);
+    }
+
+    setState(prev => ({
+      ...prev,
+      payrolls: prev.payrolls.map(p => p.id === id ? { ...p, ...data } : p)
+    }));
+
+    if (oldP?.workerId) {
+      addNotification({
+        userId: oldP.workerId,
+        title: 'Оновлення зарплати',
+        message: `Ваша зарплата за ${oldP.month} була оновлена.`,
+        type: 'INFO',
+        linkTo: 'FINANCE'
+      });
+    }
+  }, [setState, stateRef, addAuditLog, addNotification]);
+
+  const addPayrollFile = useCallback((file: Omit<PayrollFile, 'id' | 'uploadedAt'>) => {
+    const newFile: PayrollFile = {
+      ...file,
+      id: `pf_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      uploadedAt: new Date().toISOString()
+    };
+    setState(prev => ({ ...prev, payrollFiles: [newFile, ...prev.payrollFiles] }));
+    addAuditLog('ADD_FILE', 'Зарплати', `Завантажено файл ${file.name}`);
+  }, [setState, addAuditLog]);
+
+  const deletePayrollFile = useCallback((id: string) => {
+    setState(prev => ({ ...prev, payrollFiles: prev.payrollFiles.filter(f => f.id !== id) }));
+    addAuditLog('DELETE_FILE', 'Зарплати', `Видалено файл`);
+  }, [setState, addAuditLog]);
+
+  const addPayrollHistory = useCallback((history: Omit<PayrollHistory, 'id' | 'changedAt'>) => {
+    const newHistory: PayrollHistory = {
+      ...history,
+      id: `ph_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      changedAt: new Date().toISOString()
+    };
+    setState(prev => ({ ...prev, payrollHistory: [newHistory, ...prev.payrollHistory] }));
+  }, [setState]);
+
+  const addPayrollCoefficient = useCallback((coeff: Omit<PayrollCoefficient, 'id'>) => {
+    const newCoeff: PayrollCoefficient = { ...coeff, id: `pc_${Date.now()}` };
+    setState(prev => ({ ...prev, payrollCoefficients: [...prev.payrollCoefficients, newCoeff] }));
+    addAuditLog('ADD_COEFFICIENT', 'Зарплати', `Додано коефіцієнт зарплати`);
+  }, [setState, addAuditLog]);
+
+  const updatePayrollCoefficient = useCallback((id: string, data: Partial<PayrollCoefficient>) => {
+    setState(prev => ({
+      ...prev,
+      payrollCoefficients: prev.payrollCoefficients.map(c => c.id === id ? { ...c, ...data } : c)
+    }));
+    addAuditLog('UPDATE_COEFFICIENT', 'Зарплати', `Оновлено коефіцієнт зарплати`);
+  }, [setState, addAuditLog]);
+
+  const addPayrollTemplate = useCallback((template: Omit<PayrollTemplate, 'id'>) => {
+    const newTemplate: PayrollTemplate = { ...template, id: `pt_${Date.now()}` };
+    setState(prev => ({ ...prev, payrollTemplates: [...prev.payrollTemplates, newTemplate] }));
+    addAuditLog('ADD_TEMPLATE', 'Зарплати', `Додано шаблон ${template.name}`);
+  }, [setState, addAuditLog]);
+
+  const updatePayrollTemplate = useCallback((id: string, data: Partial<PayrollTemplate>) => {
+    setState(prev => ({
+      ...prev,
+      payrollTemplates: prev.payrollTemplates.map(t => t.id === id ? { ...t, ...data } : t)
+    }));
+    addAuditLog('UPDATE_TEMPLATE', 'Зарплати', `Оновлено шаблон`);
+  }, [setState, addAuditLog]);
+
+  const deletePayrollTemplate = useCallback((id: string) => {
+    setState(prev => ({
+      ...prev,
+      payrollTemplates: prev.payrollTemplates.filter(t => t.id !== id)
+    }));
+    addAuditLog('DELETE_TEMPLATE', 'Зарплати', `Видалено шаблон`);
+  }, [setState, addAuditLog]);
+
+  const importTimesheet = useCallback(() => {
+    addAuditLog('SYSTEM', 'Зарплати', 'Імпорт годин та формування DRAFT відомостей');
+    setTimeout(() => {
+      setState(prev => {
+        const currentMonth = new Date().toISOString().slice(0, 7);
+        const activeWorkers = prev.users.filter(u => u.role === 'WORKER');
+        
+        const newShifts = [...prev.shifts];
+        activeWorkers.forEach(w => {
+           if(w.factoryId) {
+             newShifts.push({
+               id: `s_import_${Date.now()}_${w.id}`,
+               workerId: w.id,
+               factoryId: w.factoryId,
+               date: new Date().toISOString().split('T')[0],
+               hours: 12,
+               status: 'COMPLETED'
+             });
+           }
+        });
+        
+        const newPayrolls = [...prev.payrolls];
+        activeWorkers.forEach(w => {
+          const wShifts = newShifts.filter(s => s.workerId === w.id && s.status === 'COMPLETED' && s.date.startsWith(currentMonth));
+          const totalHours = wShifts.reduce((acc, s) => acc + s.hours, 0);
+          if (totalHours > 0) {
+            const baseSalary = totalHours * (w.hourlyRate || 150);
+            
+            const applicableAdvances = prev.advances.filter(a => 
+              a.workerId === w.id && 
+              a.status === 'APPROVED' && 
+              a.date.startsWith(currentMonth)
+            );
+            const advanceDeductions = applicableAdvances.reduce((s,a)=>s+a.amount, 0);
+            const advanceIds = applicableAdvances.map(a => a.id);
+
+            const hType = w.housingType || 'DEDUCTED';
+            const hAmt = w.housingAmount || 0;
+            const housingDeductions = hType === 'DEDUCTED' && w.housingId ? hAmt : 0;
+            const housingCompensation = hType === 'COMPENSATED' ? hAmt : 0;
+            
+            const netPay = baseSalary - advanceDeductions - housingDeductions + housingCompensation;
+
+            const existingIdx = newPayrolls.findIndex(p => p.workerId === w.id && p.month === currentMonth && p.status === 'DRAFT');
+            const payrollData: Payroll = {
+                id: `p_draft_${w.id}_${currentMonth}`,
+                workerId: w.id,
+                factoryId: w.factoryId,
+                month: currentMonth,
+                workedHours: totalHours,
+                hourlyRate: w.hourlyRate || 150,
+                baseSalary,
+                advanceDeductions,
+                advanceIds,
+                housingType: hType,
+                housingDeductions,
+                housingCompensation,
+                netPay,
+                status: 'DRAFT'
+            };
+            if (existingIdx > -1) newPayrolls[existingIdx] = payrollData;
+            else newPayrolls.push(payrollData);
+          }
+        });
+
+        return { ...prev, shifts: newShifts, payrolls: newPayrolls };
+      });
+    }, 1500);
+  }, [setState, addAuditLog]);
+
+  return {
+    recalculateForecasts,
+    approveAdvance,
+    rejectAdvance,
+    requestAdvance,
+    updateAdvanceSettings,
+    addPayrollBatch,
+    updatePayrollBatch,
+    applyPayrollBatch,
+    confirmPayroll,
+    updatePayroll,
+    addPayrollFile,
+    deletePayrollFile,
+    addPayrollHistory,
+    addPayrollCoefficient,
+    updatePayrollCoefficient,
+    addPayrollTemplate,
+    updatePayrollTemplate,
+    deletePayrollTemplate,
+    importTimesheet
+  };
+};

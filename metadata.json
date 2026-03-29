@@ -1,0 +1,9 @@
+{
+  "name": "ПРОЕКТ АГЕНТУРИ 2",
+  "description": "Готова до виробництва ERP-система для агентств з працевлаштування",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone",
+    "camera"
+  ]
+}

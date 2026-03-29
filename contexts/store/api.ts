@@ -1,0 +1,59 @@
+import { supabase } from '../../src/lib/supabase';
+
+async function safeSelect<T>(table: string, columns = '*') {
+  const { data, error } = await supabase.from(table).select(columns);
+  if (error) {
+    console.warn(`[supabase] select ${table} failed:`, error.message);
+    return { data: [] as T[], ok: false as const, error };
+  }
+  return { data: (data as T[]) || ([] as T[]), ok: true as const, error: null };
+}
+
+export const fetchUsers = async () => {
+  const res = await safeSelect<any>('users');
+  return res.data || [];
+};
+
+export const fetchFactories = async () => {
+  const res = await safeSelect<any>('factories');
+  return res.data || [];
+};
+
+export const fetchHousing = async () => {
+  const res = await safeSelect<any>('housing');
+  return res.data || [];
+};
+
+export const fetchRegistrationLinks = async () => {
+  const res = await safeSelect<any>('registration_links');
+  return res.data || [];
+};
+
+export const fetchRooms = async () => {
+  const res = await safeSelect<any>('rooms');
+  return res.data || [];
+};
+
+export const fetchBeds = async () => {
+  const res = await safeSelect<any>('beds');
+  return res.data || [];
+};
+
+export const fetchChatMessages = async () => {
+  const res = await safeSelect<any>('chat_messages');
+  return res.data || [];
+};
+
+export const fetchChatGroups = async () => {
+  const res = await safeSelect<any>('chat_groups');
+  return res.data || [];
+};
+
+export const fetchAppState = async () => {
+  const { data, error } = await supabase.from('app_state').select('state').eq('id', 'current').maybeSingle();
+  if (error) {
+    console.warn('[supabase] select app_state failed:', error.message);
+    return {};
+  }
+  return (data as any)?.state || {};
+};

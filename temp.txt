@@ -1,0 +1,88 @@
+6:const BlacklistFlipCard: React.FC<{ entry: BlacklistEntry, onRemove: () => void }> = ({ entry, onRemove }) => {
+7:  const [isFlipped, setIsFlipped] = useState(false);
+8:  const [touchStartPos, setTouchStartPos] = useState<{x: number, y: number} | null>(null);
+10:  const handleTouchStart = (e: React.TouchEvent) => {
+14:  const handleTouchEnd = (e: React.TouchEvent) => {
+16:    const diffX = touchStartPos.x - e.changedTouches[0].clientX;
+17:    const diffY = touchStartPos.y - e.changedTouches[0].clientY;
+24:  const flipToBack = (e: React.MouseEvent) => {
+124:const BlacklistModule = () => {
+125:  const { blacklist, removeBlacklist, addBlacklist } = useStore();
+126:  const [searchTerm, setSearchTerm] = useState('');
+127:  const [filter, setFilter] = useState<'ALL' | 'TODAY' | 'MONTH'>('ALL');
+128:  const [showAddModal, setShowAddModal] = useState(false);
+130:  const todayStr = new Date().toISOString().split('T')[0];
+131:  const thisMonthStr = todayStr.slice(0, 7);
+133:  const filteredList = blacklist.filter(entry => {
+134:     const matchesSearch = entry.name?.toLowerCase().includes(searchTerm.toLowerCase()) || (entry.phone && entry.phone.includes(searchTerm));
+141:  const handleAdd = (e: React.FormEvent<HTMLFormElement>) => {
+143:     const fd = new FormData(e.currentTarget);
+243:const AuditModule: React.FC<{ user: User }> = ({ user }) => {
+244:  const { auditLogs, users, factories } = useStore();
+246:  const [searchTerm, setSearchTerm] = useState('');
+247:  const [actionFilter, setActionFilter] = useState('ALL');
+248:  const [moduleFilter, setModuleFilter] = useState('ALL');
+249:  const [userFilter, setUserFilter] = useState('ALL');
+251:  const coordinatorFactories = factories.filter(f => f.coordinatorIds?.includes(user.id) || f.coordinatorId === user.id);
+252:  const coordinatorWorkerIds = users.filter(u => u.role === 'WORKER' && coordinatorFactories.some(f => f.id === u.factoryId)).map(u => u.id);
+254:  const visibleLogs = user.role === 'OWNER' ? auditLogs : auditLogs.filter(log => 
+259:  const uniqueUsers = Array.from(new Set(visibleLogs.map(l => l.userEmail)));
+260:  const uniqueModules = ['ALL', 'Працівники', 'Заводи', 'Житло', 'Аванси', 'Зарплати', 'Чорний список', 'База клієнтів', 'Розсилки', 'Шаблони AI', 'Нотатки', 'Система', 'Документи', 'Доступи'];
+261:  const actionTypes = ['ALL', 'CREATE', 'EDIT', 'DELETE', 'STATUS CHANGE', 'PAYMENT', 'SYSTEM'];
+263:  const filteredLogs = visibleLogs.filter(log => {
+264:    const matchSearch = log.details?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+267:    const matchAction = actionFilter === 'ALL' || log.action === actionFilter;
+268:    const matchModule = moduleFilter === 'ALL' || log.entity === moduleFilter;
+269:    const matchUser = userFilter === 'ALL' || log.userEmail === userFilter;
+274:  const sortedLogs = [...filteredLogs].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+276:  const getActionStyles = (action: string) => {
+373:const AITemplateFlipCard: React.FC<{ template: QnA, onEdit: () => void }> = ({ template, onEdit }) => {
+374:  const { factories, deleteQnA } = useStore();
+375:  const [isFlipped, setIsFlipped] = useState(false);
+376:  const [touchStartPos, setTouchStartPos] = useState<{x: number, y: number} | null>(null);
+378:  const factory = factories.find(f => f.id === template.conditions?.factoryId);
+380:  const handleTouchStart = (e: React.TouchEvent) => {
+383:  const handleTouchEnd = (e: React.TouchEvent) => {
+385:    const diffX = touchStartPos.x - e.changedTouches[0].clientX;
+386:    const diffY = touchStartPos.y - e.changedTouches[0].clientY;
+392:  const flipToBack = (e: React.MouseEvent) => {
+496:const AITemplatesModule: React.FC<{ user: User }> = ({ user }) => {
+497:  const { qna, factories, aiLogs, addQnA, updateQnA } = useStore();
+498:  const [activeTab, setActiveTab] = useState<'TEMPLATES' | 'LOGS'>('TEMPLATES');
+501:  const [searchTerm, setSearchTerm] = useState('');
+502:  const [filterLang, setFilterLang] = useState<string>('ALL');
+503:  const [showModal, setShowModal] = useState(false);
+504:  const [editingId, setEditingId] = useState<string | null>(null);
+507:  const [formData, setFormData] = useState<Partial<QnA>>({});
+509:  const filteredQnA = React.useMemo(() => {
+512:        const myFactories = factories.filter(f => f.coordinatorId === user.id || f.coordinatorIds?.includes(user.id));
+513:        const myFactoryIds = myFactories.map(f => f.id);
+518:        const matchSearch = q.title?.toLowerCase().includes(searchTerm.toLowerCase()) || q.category?.toLowerCase().includes(searchTerm.toLowerCase());
+519:        const matchLang = filterLang === 'ALL' || q.language === filterLang;
+524:  const unresolvedLogs = aiLogs.filter(l => !l.isResolved).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+526:  const openModal = (template?: QnA) => {
+539:  const handleSaveTemplate = (e: React.FormEvent) => {
+721:                       const isChecked = formData.actions?.includes(act.val as AIAction);
+725:                             const arr = formData.actions || [];
+748:const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
+749:  const { registrationLinks, users, factories, housing, toggleWorkerAccess, resetWorkerPassword, regenerateGlobalLink, toggleGlobalLinkStatus, updateGlobalLinkBindings, generateInviteLink, updateInviteLinkStatus, deleteUser, updateFactory, updateHousing } = useStore();
+750:  const [activeTab, setActiveTab] = useState<'LINKS' | 'ACCESS' | 'COORD_LINKS' | 'COORD_ACCESS'>('LINKS');
+751:  const [assignModalCoord, setAssignModalCoord] = useState<User | null>(null);
+752:  const [quickInviteRole, setQuickInviteRole] = useState<Role>('WORKER');
+753:  const [quickInviteFactory, setQuickInviteFactory] = useState<string | undefined>(undefined);
+755:  const globalLink = registrationLinks.find(l => l.isGlobal);
+756:  const coordLinks = registrationLinks.filter(l => !l.isGlobal && l.role === 'COORDINATOR');
+758:  const copyToClipboard = (token: string) => {
+759:    const url = `${window.location.origin}${window.location.pathname}?register=${token}`;
+764:  const handleResetPassword = (w: User) => {
+771:  const accessWorkers = users.filter(u => u.role === 'WORKER');
+951:                  const isBlocked = w.accessStatus === 'BLOCKED';
+952:                  const isGlobalLink = w.registeredViaLinkId === globalLink?.id;
+1078:                  const isBlocked = coord.accessStatus === 'BLOCKED';
+1079:                  const assignedFactories = factories.filter(f => f.coordinatorId === coord.id || f.coordinatorIds?.includes(coord.id));
+1080:                  const assignedHousing = housing.filter(h => h.coordinatorId === coord.id);
+1147:                    const isAssigned = f.coordinatorId === assignModalCoord.id || f.coordinatorIds?.includes(assignModalCoord.id);
+1155:                            const newIds = isAssigned 
+1176:                    const isAssigned = h.coordinatorId === assignModalCoord.id;
+1212:const AdminPage: React.FC<{ user: User; initialTab?: string }> = ({ user, initialTab }) => {
+1213:  const [tab, setTab] = useState<'AUDIT' | 'BLACKLIST' | 'KB' | 'SETTINGS'>((initialTab as any) || 'AUDIT');

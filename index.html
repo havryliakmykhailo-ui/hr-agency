@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agency ERP</title>
+    
+    <!-- Premium Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+              mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+            },
+            colors: {
+              primary: '#111111',
+              secondary: '#4f46e5',
+              accent: '#10b981',
+              // Premium Indigo/Violet Palette
+              brand: {
+                50: '#f5f3ff',
+                100: '#ede9fe',
+                200: '#ddd6fe',
+                300: '#c4b5fd',
+                400: '#a78bfa',
+                500: '#8b5cf6',
+                600: '#6366f1', // Deep modern indigo
+                700: '#4f46e5',
+                800: '#4338ca',
+                900: '#3730a3',
+                950: '#312e81',
+              },
+              surface: {
+                50: '#f9fafb', // Very light neutral/warm gray
+                100: '#f3f4f6',
+                200: '#e5e7eb',
+                300: '#d1d5db',
+                400: '#9ca3af',
+                500: '#6b7280',
+                600: '#4b5563',
+                700: '#374151',
+                800: '#1f2937', // Dark graphite
+                900: '#111827',
+                950: '#030712',
+              }
+            },
+            boxShadow: {
+              'soft': '0 2px 10px -2px rgba(0, 0, 0, 0.03)',
+              'elevated': '0 8px 30px -4px rgba(0, 0, 0, 0.06)',
+              'float': '0 20px 40px -10px rgba(0, 0, 0, 0.08)',
+              'glow': '0 0 20px rgba(99, 102, 241, 0.15)',
+            },
+            transitionTimingFunction: {
+              'spring': 'cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+              'smooth': 'cubic-bezier(0.4, 0, 0.2, 1)',
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      /* Custom Scrollbar for modern SaaS look */
+      ::-webkit-scrollbar { width: 4px; height: 4px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #e5e5e5; border-radius: 10px; }
+      .dark ::-webkit-scrollbar-thumb { background: #404040; }
+      ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
+      
+      body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background-color: #fcfcfc;
+        color: #171717;
+      }
+      
+      .dark body {
+        background-color: #0a0a0a;
+        color: #f5f5f5;
+      }
+
+      /* Glassmorphism utilities */
+      .glass {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(255, 255, 255, 0.42);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10), inset 0 2px 10px rgba(255, 255, 255, 0.10);
+      }
+      
+      .dark .glass {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(20, 20, 28, 0.52);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.20), inset 0 2px 10px rgba(255, 255, 255, 0.05);
+      }
+
+      /* Premium Card (Liquid Glass) */
+      .premium-card {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10), inset 0 2px 10px rgba(255, 255, 255, 0.10);
+        border-radius: 24px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      
+      .dark .premium-card {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(20, 20, 28, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.20), inset 0 2px 10px rgba(255, 255, 255, 0.05);
+      }
+
+      .premium-card-hover:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.12), inset 0 2px 10px rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.3);
+      }
+      
+      .dark .premium-card-hover:hover {
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25), inset 0 2px 10px rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.2);
+      }
+
+      /* Glass Bottom Bar */
+      .glass-bottom-bar {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(255, 255, 255, 0.42);
+        backdrop-filter: blur(28px);
+        -webkit-backdrop-filter: blur(28px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10), inset 0 2px 10px rgba(255, 255, 255, 0.10);
+        border-radius: 28px;
+      }
+      
+      .dark .glass-bottom-bar {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(20, 20, 28, 0.52);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.20), inset 0 2px 10px rgba(255, 255, 255, 0.05);
+      }
+
+      /* Glass Nav Active */
+      .glass-nav-active {
+        background: rgba(255, 255, 255, 0.6);
+        box-shadow: 0 0 15px rgba(255, 255, 255, 0.4), inset 0 1px 3px rgba(255, 255, 255, 0.8);
+        border-radius: 20px;
+      }
+      .dark .glass-nav-active {
+        background: rgba(255, 255, 255, 0.15);
+        box-shadow: 0 0 15px rgba(255, 255, 255, 0.1), inset 0 1px 3px rgba(255, 255, 255, 0.2);
+      }
+
+      /* Mobile Glass Overrides */
+      @media (max-width: 768px) {
+        /* Convert standard white/dark cards to glass */
+        div.bg-white.rounded-2xl,
+        div.bg-white.rounded-3xl,
+        div.bg-white.rounded-xl,
+        div.bg-white\/90.rounded-3xl,
+        div.bg-surface-50.rounded-2xl,
+        div.bg-surface-50.rounded-3xl,
+        div.bg-brand-50\/50.rounded-2xl,
+        div.premium-card,
+        button.bg-white.rounded-2xl,
+        button.bg-white.rounded-3xl,
+        button.bg-white.rounded-xl,
+        button.premium-card,
+        a.bg-white.rounded-2xl,
+        a.bg-white.rounded-3xl,
+        a.bg-white.rounded-xl,
+        a.premium-card {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(255, 255, 255, 0.42) !important;
+          backdrop-filter: blur(24px) !important;
+          -webkit-backdrop-filter: blur(24px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.22) !important;
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10), inset 0 2px 10px rgba(255, 255, 255, 0.10) !important;
+          border-radius: 24px !important;
+        }
+
+        .dark div.bg-surface-900.rounded-2xl,
+        .dark div.bg-surface-900.rounded-3xl,
+        .dark div.bg-surface-900.rounded-xl,
+        .dark div.bg-surface-900\/90.rounded-3xl,
+        .dark div.bg-surface-800.rounded-2xl,
+        .dark div.bg-surface-800.rounded-3xl,
+        .dark div.bg-brand-50\/50.rounded-2xl,
+        .dark div.premium-card,
+        .dark button.bg-surface-900.rounded-2xl,
+        .dark button.bg-surface-900.rounded-3xl,
+        .dark button.bg-surface-900.rounded-xl,
+        .dark button.premium-card,
+        .dark a.bg-surface-900.rounded-2xl,
+        .dark a.bg-surface-900.rounded-3xl,
+        .dark a.bg-surface-900.rounded-xl,
+        .dark a.premium-card {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(20, 20, 28, 0.52) !important;
+          backdrop-filter: blur(24px) !important;
+          -webkit-backdrop-filter: blur(24px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.12) !important;
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.20), inset 0 2px 10px rgba(255, 255, 255, 0.05) !important;
+          border-radius: 24px !important;
+        }
+
+        /* Convert standard buttons to glass */
+        button.bg-brand-500,
+        button.bg-brand-600,
+        button.bg-surface-900,
+        .dark button.bg-brand-500,
+        .dark button.bg-brand-600,
+        .dark button.bg-white {
+          backdrop-filter: blur(20px) !important;
+          -webkit-backdrop-filter: blur(20px) !important;
+          border-radius: 18px !important;
+          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15), inset 0 2px 6px rgba(255, 255, 255, 0.2) !important;
+        }
+
+        /* Convert badges to glass */
+        .bg-emerald-100, .bg-blue-100, .bg-amber-100, .bg-red-100, .bg-purple-100, .bg-surface-100 {
+          backdrop-filter: blur(16px) !important;
+          -webkit-backdrop-filter: blur(16px) !important;
+          background-color: rgba(255, 255, 255, 0.5) !important;
+          border: 1px solid rgba(255, 255, 255, 0.4) !important;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05), inset 0 1px 4px rgba(255, 255, 255, 0.2) !important;
+        }
+
+        .dark .bg-emerald-500\/20, .dark .bg-blue-500\/20, .dark .bg-amber-500\/20, .dark .bg-red-500\/20, .dark .bg-purple-500\/20, .dark .bg-surface-800 {
+          backdrop-filter: blur(16px) !important;
+          -webkit-backdrop-filter: blur(16px) !important;
+          background-color: rgba(20, 20, 28, 0.6) !important;
+          border: 1px solid rgba(255, 255, 255, 0.15) !important;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2), inset 0 1px 4px rgba(255, 255, 255, 0.05) !important;
+        }
+      }
+
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 20px);
+      }
+      
+      /* Animations */
+      .animate-fade-in-up {
+        animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: none; }
+      }
+      
+      .shimmer {
+        background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%);
+        background-size: 200% 100%;
+        animation: shimmer 2s infinite;
+      }
+      .dark .shimmer {
+        background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0) 100%);
+        background-size: 200% 100%;
+      }
+      @keyframes shimmer {
+        0% { background-position: -200% 0; }
+        100% { background-position: 200% 0; }
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^19.2.4",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.4/",
+    "react/": "https://esm.sh/react@^19.2.4/"
+  }
+}
+</script>
+</head>
+  <body class="bg-surface-50 dark:bg-surface-950 text-surface-900 dark:text-surface-50 antialiased font-sans transition-colors duration-300 selection:bg-brand-500/30">
+    <div id="root"></div>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
