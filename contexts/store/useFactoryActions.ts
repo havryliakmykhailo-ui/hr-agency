@@ -25,6 +25,11 @@ function factoryToInsertPayload(factory: Omit<Factory, 'id'>) {
       ? rawCoordId.trim()
       : null;
   const coordIds = (factory.coordinatorIds ?? []).filter((id): id is string => typeof id === 'string' && isUuid(id.trim()));
+  const posNames =
+    (factory.positionsList ?? [])
+      .map(p => (typeof p.name === 'string' ? p.name.trim() : ''))
+      .filter(Boolean) || [];
+  const positions = posNames.length ? posNames : (factory.positions ?? []);
 
   return {
     name: factory.name,
@@ -36,7 +41,7 @@ function factoryToInsertPayload(factory: Omit<Factory, 'id'>) {
     churnRate: factory.churnRate ?? null,
     avgHours: factory.avgHours ?? null,
     hourlyRateAgency: factory.hourlyRateAgency ?? null,
-    positions: factory.positions ?? [],
+    positions,
     positionsList: factory.positionsList ?? [],
     factoryModelConfig: factory.factoryModelConfig ?? null,
     agencyModelConfig: factory.agencyModelConfig ?? null,
@@ -81,7 +86,7 @@ export const useFactoryActions = (
   stateRef: MutableRefObject<StoreState>,
   addAuditLog: (action: string, entity: string, details: string) => void,
   addNotification: (notif: Omit<AppNotification, 'id' | 'isRead' | 'createdAt'>) => void,
-  currentUser: User | null
+  _currentUser: User | null
 ) => {
   const addDraftFactory = useCallback(
     async (factory: Omit<Factory, 'id'>) => {
@@ -144,13 +149,6 @@ export const useFactoryActions = (
         };
       }
 
-      if (currentUser?.role === 'COORDINATOR' && dbRole !== 'COORDINATOR') {
-        return {
-          ok: false as const,
-          error: `У інтерфейсі показано координатора, але в БД role="${rawRole ?? ''}". Оновіть поле role у public.users для id=${authUid.slice(0, 8)}…`,
-        };
-      }
-
       const row = factoryToInsertPayload(merged);
 
       try {
@@ -206,7 +204,7 @@ export const useFactoryActions = (
         return { ok: false as const, error: msg };
       }
     },
-    [setState, addAuditLog, currentUser?.id, currentUser?.role]
+    [setState, addAuditLog]
   );
 
   const updateFactory = useCallback(

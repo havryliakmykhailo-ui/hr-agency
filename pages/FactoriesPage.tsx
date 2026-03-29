@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { User, Factory, FactoryRate } from '../types';
 import { useStore } from '../contexts/StoreContext';
 import { IconPhone, IconMore, IconHousing, IconUsers, IconX, IconEdit, IconCheck, IconHome, IconCalendar } from '../components/Icons';
@@ -331,6 +332,9 @@ const FactoryFormView: React.FC<{
 
   const isEdit = !!factory?.id;
   const allCoordinators = users.filter(u => u.role === 'COORDINATOR');
+  const formDomId = 'factory-form-panel';
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -351,6 +355,44 @@ const FactoryFormView: React.FC<{
     });
   };
 
+  const renderActionFooter = () => (
+    <div className="rounded-2xl bg-white dark:bg-surface-900 p-4 sm:p-5 shadow-sm border border-surface-200 dark:border-surface-800 md:shadow-sm max-md:shadow-[0_-12px_40px_-12px_rgba(0,0,0,0.15)]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between w-full">
+        <div className="min-w-0 order-2 sm:order-1 sm:flex sm:justify-start">
+          {isEdit && onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(factory!.id as string)}
+              className="text-xs font-black uppercase tracking-widest text-red-500 px-2 sm:px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-all active:scale-95"
+            >
+              Видалити завод
+            </button>
+          ) : (
+            <span className="sr-only">Новий завод</span>
+          )}
+        </div>
+        <div className="flex flex-row flex-wrap items-stretch sm:items-center justify-end gap-2 sm:gap-3 w-full sm:w-auto order-1 sm:order-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="flex-1 sm:flex-initial min-w-[8rem] px-4 sm:px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-surface-700 dark:text-surface-200 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 hover:bg-surface-100 dark:hover:bg-surface-800 transition-all disabled:opacity-50"
+          >
+            Скасувати
+          </button>
+          <button
+            type="submit"
+            form={formDomId}
+            disabled={isSaving}
+            className="flex-1 sm:flex-initial min-w-[10rem] px-4 sm:px-8 py-3 rounded-xl bg-brand-600 text-white text-xs font-black uppercase tracking-widest shadow-md hover:bg-brand-700 transition-all disabled:opacity-60"
+          >
+            {isSaving ? 'Збереження…' : 'Зберегти зміни'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="w-full animate-fade-in">
       <div className="flex items-center gap-4 mb-6 shrink-0">
@@ -367,8 +409,9 @@ const FactoryFormView: React.FC<{
         </div>
       </div>
       
-      {/* Один потік з main: кнопки в кінці форми, без окремого flex-футера — інакше на мобільному зона скролу стискається і панель «плаває» поверх полів */}
-      <form onSubmit={handleSave} className="max-w-5xl mx-auto w-full space-y-8 overflow-x-hidden pr-1 pb-32 md:pb-10">
+      {/* Мобільна панель у createPortal(body) — інакше position:fixed ламається через transform у предків (animate-fade-in-up). Десктоп — панель у кінці форми. */}
+      <form id={formDomId} onSubmit={handleSave} className="max-w-5xl mx-auto w-full overflow-x-hidden pr-1">
+           <div className="space-y-8 max-md:pb-44 md:pb-10">
            {/* Basic Info */}
            <div className="bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-[2rem] p-6 sm:p-8 shadow-sm">
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -624,42 +667,17 @@ const FactoryFormView: React.FC<{
                )}
              </div>
            </div>
-
-         <div className="mt-2 rounded-2xl bg-white dark:bg-surface-900 p-4 sm:p-5 shadow-sm border border-surface-200 dark:border-surface-800">
-           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between w-full">
-             <div className="min-w-0 order-2 sm:order-1 sm:flex sm:justify-start">
-               {isEdit && onDelete ? (
-                 <button 
-                   type="button" 
-                   onClick={() => onDelete(factory.id as string)} 
-                   className="text-xs font-black uppercase tracking-widest text-red-500 px-2 sm:px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-all active:scale-95"
-                 >
-                   Видалити завод
-                 </button>
-               ) : (
-                 <span className="sr-only">Новий завод</span>
-               )}
-             </div>
-             <div className="flex flex-row flex-wrap items-stretch sm:items-center justify-end gap-2 sm:gap-3 w-full sm:w-auto order-1 sm:order-2">
-               <button 
-                 type="button" 
-                 onClick={onClose}
-                 disabled={isSaving}
-                 className="flex-1 sm:flex-initial min-w-[8rem] px-4 sm:px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-surface-700 dark:text-surface-200 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 hover:bg-surface-100 dark:hover:bg-surface-800 transition-all disabled:opacity-50"
-               >
-                 Скасувати
-               </button>
-               <button 
-                 type="submit" 
-                 disabled={isSaving}
-                 className="flex-1 sm:flex-initial min-w-[10rem] px-4 sm:px-8 py-3 rounded-xl bg-brand-600 text-white text-xs font-black uppercase tracking-widest shadow-md hover:bg-brand-700 transition-all disabled:opacity-60"
-               >
-                 {isSaving ? 'Збереження…' : 'Зберегти зміни'}
-               </button>
-             </div>
            </div>
-         </div>
+
+        <div className="mt-2 hidden md:block">{renderActionFooter()}</div>
       </form>
+      {mounted &&
+        createPortal(
+          <div className="md:hidden pointer-events-none fixed inset-x-0 bottom-0 z-[55] flex justify-center px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] pt-2">
+            <div className="pointer-events-auto w-full max-w-5xl">{renderActionFooter()}</div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
