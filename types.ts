@@ -573,7 +573,7 @@ export interface WorkerNote {
 }
 
 export type WorkerRequestType = 'RELOCATION' | 'VACATION' | 'SICK_LEAVE' | 'POSITION_CHANGE' | 'ABSENCE' | 'RESIGNATION' | 'ADVANCE_REQUEST' | 'DOCUMENT_ISSUE' | 'FACTORY_CHANGE' | 'OTHER';
-export type WorkerRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEW' | 'IN_REVIEW' | 'DONE' | 'CANCELLED';
+export type WorkerRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'IGNORED' | 'NEW' | 'IN_REVIEW' | 'DONE' | 'CANCELLED';
 
 export interface WorkerRequest {
   id: string;

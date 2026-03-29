@@ -15,6 +15,7 @@ const statusColors: Record<string, string> = {
   'PENDING': 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400',
   'APPROVED': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400',
   'REJECTED': 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400',
+  'IGNORED': 'bg-surface-100 text-surface-700 dark:bg-surface-800 dark:text-surface-200',
   'IN_PROGRESS': 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400'
 };
 
@@ -58,7 +59,7 @@ const RequestsPage: React.FC<{ user: User }> = ({ user }) => {
     setShowNewRequest(false);
   };
 
-  const handleStatusUpdate = (id: string, status: 'APPROVED' | 'REJECTED') => {
+  const handleStatusUpdate = (id: string, status: 'APPROVED' | 'REJECTED' | 'IGNORED') => {
     updateWorkerRequest(id, { status });
   };
 
@@ -124,6 +125,13 @@ const RequestsPage: React.FC<{ user: User }> = ({ user }) => {
                         onClick={() => handleStatusUpdate(req.id, 'REJECTED')}
                         className="p-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors"
                         title="Відхилити"
+                      >
+                        <IconX />
+                      </button>
+                      <button
+                        onClick={() => handleStatusUpdate(req.id, 'IGNORED')}
+                        className="p-2 bg-surface-100 text-surface-700 rounded-lg hover:bg-surface-200 transition-colors dark:bg-surface-800 dark:text-surface-200 dark:hover:bg-surface-700"
+                        title="Ігнорувати"
                       >
                         <IconX />
                       </button>
