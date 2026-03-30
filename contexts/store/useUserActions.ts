@@ -518,7 +518,11 @@ export const useUserActions = (
     // RPC is kept as fallback for already-created auth users / rate-limit retries.
     const { data: registration, error: registrationError } = await supabase.rpc('register_user_via_link', {
       p_token: token,
-      p_new_user_id: authUserId,
+      // Important: keep the argument in the RPC payload even when unknown.
+      // If we pass `undefined`, supabase-js can omit the field and the SDK then
+      // tries to resolve an overload without `p_new_user_id`, which leads to
+      // "Could not find the function ... in the schema cache".
+      p_new_user_id: authUserId ?? null,
       p_email: email,
       p_name: email.split('@')[0],
       p_has_password: !!password
