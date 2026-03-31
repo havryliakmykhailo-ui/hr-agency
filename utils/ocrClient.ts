@@ -15,6 +15,12 @@ export async function geminiOcr<T = any>(args: {
   prompt: string;
   runId: string;
 }): Promise<T> {
+  // Guard against very large payloads (Vercel timeouts). Prefer parse+structure for text-based files.
+  const MAX_BYTES_FOR_OCR = 7_000_000; // ~7MB raw file; base64 is larger
+  if (args.file.size > MAX_BYTES_FOR_OCR) {
+    throw new Error(`Файл завеликий для OCR (${Math.round(args.file.size / 1024 / 1024)}MB). Спробуйте PDF з текстом або зменште файл/кількість сторінок.`);
+  }
+
   const dataUrl = await fileToDataUrl(args.file);
   const res = await fetch('/api/gemini-ocr', {
     method: 'POST',

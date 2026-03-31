@@ -1,0 +1,143 @@
+import * as XLSX from 'xlsx';
+import mammoth from 'mammoth';
+// pdfjs-dist exports differ across builds; legacy build is the most bundler-friendly in Vite.
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+export type ParsedClientFile = {
+  text: string;
+  tables: { name: string; csv: string }[];
+  needsOcr?: boolean;
+  notes?: string[];
+  meta?: Record<string, any>;
+};
+
+const MAX_TEXT_CHARS = 300_000;
+const MAX_TABLE_CHARS = 200_000;
+
+function safeString(s: string, max: number) {
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+function normalizeText(s: string) {
+  return (s || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function guessExt(file: File) {
+  const n = (file.name || '').toLowerCase();
+  return n.includes('.') ? (n.split('.').pop() || '') : '';
+}
+
+function ensurePdfWorker() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = pdfjs as any;
+  if (!g?.GlobalWorkerOptions) return;
+  if (!g.GlobalWorkerOptions.workerSrc) {
+    g.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
+      import.meta.url
+    ).toString();
+  }
+}
+
+async function parsePdfToText(file: File): Promise<{ text: string; pageCount: number }> {
+  ensurePdfWorker();
+  const buf = await file.arrayBuffer();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const loadingTask = (pdfjs as any).getDocument({ data: buf });
+  const doc = await loadingTask.promise;
+  const pageCount = Number(doc?.numPages || 0);
+
+  const parts: string[] = [];
+  for (let p = 1; p <= pageCount; p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const strings = (content.items || []).map((it: any) => (typeof it?.str === 'string' ? it.str : '')).filter(Boolean);
+    const pageText = normalizeText(strings.join(' '));
+    if (pageText) parts.push(pageText);
+    if (parts.join('\n\n').length >= MAX_TEXT_CHARS) break;
+  }
+  return { text: safeString(normalizeText(parts.join('\n\n')), MAX_TEXT_CHARS), pageCount };
+}
+
+async function parseXlsxToTables(file: File): Promise<{ text: string; tables: { name: string; csv: string }[] }> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const tables: { name: string; csv: string }[] = [];
+  for (const sheetName of wb.SheetNames || []) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+    const csv = XLSX.utils.sheet_to_csv(ws, { FS: ',', RS: '\n', blankrows: false }).trim();
+    if (!csv) continue;
+    tables.push({ name: sheetName, csv: safeString(csv, MAX_TABLE_CHARS) });
+  }
+  const joined = tables.map(t => `--- SHEET: ${t.name} ---\n${t.csv}`).join('\n\n');
+  return { tables, text: safeString(normalizeText(joined), MAX_TEXT_CHARS) };
+}
+
+async function parseDocxToText(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const r = await mammoth.extractRawText({ arrayBuffer: buf });
+  return safeString(normalizeText(r?.value || ''), MAX_TEXT_CHARS);
+}
+
+async function parseCsvToText(file: File): Promise<{ text: string; tables: { name: string; csv: string }[] }> {
+  const text = safeString(normalizeText(await file.text()), MAX_TEXT_CHARS);
+  return { text, tables: text ? [{ name: 'CSV', csv: safeString(text, MAX_TABLE_CHARS) }] : [] };
+}
+
+export async function parseFileClient(file: File): Promise<ParsedClientFile> {
+  const ext = guessExt(file);
+  const type = file.type || '';
+
+  const isPdf = ext === 'pdf' || type === 'application/pdf';
+  const isXlsx = ['xlsx', 'xls'].includes(ext) || /spreadsheet|excel/i.test(type);
+  const isDocx = ext === 'docx' || /word|officedocument\.wordprocessingml/i.test(type);
+  const isCsv = ext === 'csv' || /csv/i.test(type) || type === 'text/csv';
+
+  if (isPdf) {
+    const { text, pageCount } = await parsePdfToText(file);
+    return {
+      text,
+      tables: [],
+      needsOcr: !text,
+      notes: !text ? ['PDF не містить витягуваного тексту (ймовірно скан). Потрібен OCR.'] : undefined,
+      meta: { ext: 'pdf', pageCount, bytes: file.size, mimeType: type },
+    };
+  }
+
+  if (isXlsx) {
+    const r = await parseXlsxToTables(file);
+    return { ...r, meta: { ext: ext || 'xlsx', bytes: file.size, mimeType: type } };
+  }
+
+  if (isDocx) {
+    const text = await parseDocxToText(file);
+    return {
+      text,
+      tables: [],
+      needsOcr: !text,
+      notes: !text ? ['DOCX не дав текст (можливо документ складається з зображень). Потрібен OCR.'] : undefined,
+      meta: { ext: 'docx', bytes: file.size, mimeType: type },
+    };
+  }
+
+  if (isCsv || type === 'text/plain') {
+    const r = await parseCsvToText(file);
+    return { ...r, meta: { ext: ext || 'csv', bytes: file.size, mimeType: type } };
+  }
+
+  const fallback = safeString(normalizeText(await file.text().catch(() => '')), MAX_TEXT_CHARS);
+  return {
+    text: fallback,
+    tables: [],
+    needsOcr: !fallback,
+    notes: !fallback ? ['Формат не підтримується для парсингу. Спробуйте OCR (якщо це скан/картинка).'] : undefined,
+    meta: { ext: ext || 'unknown', bytes: file.size, mimeType: type },
+  };
+}
+

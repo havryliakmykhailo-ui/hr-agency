@@ -14,7 +14,8 @@ import { WorkerQuickActions } from '../components/WorkerQuickActions';
 import { WorkerDocumentsModal } from '../components/WorkerDocumentsModal';
 import { calculatePayroll as calculatePayrollUtil } from '../utils/payrollUtils';
 import { generatePayrollPDF } from '../utils/pdfUtils';
-import { geminiOcr, geminiStructure, parseFile } from '../utils/ocrClient';
+import { geminiOcr, geminiStructure } from '../utils/ocrClient';
+import { parseFileClient } from '../utils/fileParsingClient';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1139,8 +1140,9 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           `Target month: ${uploadMonth}.`,
         ].filter(Boolean).join('\n');
 
-        // Stage 1: parse file deterministically (PDF/XLSX/DOCX/CSV)
-        const parsedFile = await parseFile({ file: uploadFile });
+        // Stage 1: parse file deterministically in the browser (PDF/XLSX/DOCX/CSV)
+        // This avoids sending a large base64 file payload to Vercel and prevents timeouts for text-based PDFs.
+        const parsedFile = await parseFileClient(uploadFile);
 
         // Stage 2: send extracted text/tables to Gemini for structuring.
         // If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
@@ -1207,10 +1209,10 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         setUploadFactory('');
         setViewMode('BATCHES');
       } catch (err) {
-        console.error('Payroll OCR parse failed:', err);
+        console.error('Payroll import parse failed:', err);
         setIsUploading(false);
         const msg = err instanceof Error ? err.message : String(err || 'Unknown error');
-        alert(`Не вдалося розпізнати файл через OCR.\n\n${msg}`);
+        alert(`Не вдалося обробити файл імпорту.\n\n${msg}`);
       }
     })();
   };
