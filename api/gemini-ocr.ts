@@ -161,6 +161,20 @@ export default async function handler(req: IncomingMessage & { method?: string }
     return;
   }
 
+  // Guard: very large payloads often time out on serverless.
+  // Approx bytes = base64Len * 3/4.
+  const approxBytes = Math.floor(parts.base64.length * 0.75);
+  const maxBytes = Number(process.env.OCR_MAX_BYTES || 7_000_000); // ~7MB default
+  if (approxBytes > maxBytes) {
+    jsonResponse(res, 413, {
+      ok: false,
+      runId,
+      mode,
+      error: `File too large for OCR in one request (~${approxBytes} bytes). Please upload a smaller PDF or an image (PNG/JPG), or split the PDF.`,
+    });
+    return;
+  }
+
   const userPrompt = safeString(body?.prompt, 50_000);
 
   const sys = [
@@ -246,9 +260,14 @@ export default async function handler(req: IncomingMessage & { method?: string }
         'Keep original Czech labels and the numeric values (H:MM).',
       ].join('\n');
 
-      const { usedModel: usedStage1Model, text: transcript } = await pickModelAndRun(genai, modelCandidates, async (modelName) => {
+      // Prefer the fastest model for stage 1 to reduce timeouts.
+      const stage1Candidates = ['gemini-2.5-flash-lite', 'gemini-flash-latest', ...modelCandidates].filter(Boolean);
+      const { usedModel: usedStage1Model, text: transcriptRaw } = await pickModelAndRun(genai, stage1Candidates, async (modelName) => {
         return await generateWithModel(genai, modelName, parts, stage1Prompt, 'text/plain');
       });
+
+      // Keep transcript bounded for stage 2 latency.
+      const transcript = safeString(transcriptRaw, 120_000);
 
       const stage2Sys = [
         'You are an information-extraction engine.',
