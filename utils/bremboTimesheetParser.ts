@@ -31,7 +31,17 @@ function pickTextLine(block: string, re: RegExp): string | null {
 
 export function parseBremboTimesheetText(sourceText: string): { employees: BremboEmployee[]; parsedCount: number } {
   const text = String(sourceText || '');
-  const chunks = text.split(/Pracovní list zaměstnance/i).map(s => s.trim()).filter(Boolean);
+  // pdf.js extraction often removes the repeated header; "Zaměstnanec:" is the most stable record delimiter.
+  const employeeStarts: number[] = [];
+  const reStart = /Zaměstnanec:/gi;
+  for (;;) {
+    const m = reStart.exec(text);
+    if (!m) break;
+    employeeStarts.push(m.index);
+  }
+  const chunks = employeeStarts.length
+    ? employeeStarts.map((start, idx) => text.slice(start, employeeStarts[idx + 1] ?? text.length).trim()).filter(Boolean)
+    : text.split(/Pracovní list zaměstnance/i).map(s => s.trim()).filter(Boolean);
 
   const employees: BremboEmployee[] = [];
 
@@ -60,13 +70,10 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
     if (!safety) missingFields.push('safetyBreakHours');
     if (!overtime25) missingFields.push('overtimeHours');
     // saturday/sunday split not available deterministically
-    if (!weekendTotal) {
-      missingFields.push('saturdayHours');
-      missingFields.push('sundayHours');
-    } else {
-      missingFields.push('saturdayHours'); // split is missing even if total exists
-      missingFields.push('sundayHours');   // split is missing even if total exists
-    }
+    // We only know SO+NE total; store it in saturdayHours as "weekendTotal" carrier and keep sundayHours null.
+    // This prevents losing the weekend hours completely while still being explicit that the split is missing.
+    if (!weekendTotal) missingFields.push('saturdayHours');
+    missingFields.push('sundayHours'); // split is missing even if total exists
     missingFields.push('holidayHours');
     missingFields.push('obstacles');
     missingFields.push('vyrobniPremie');
@@ -78,8 +85,8 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
       baseHours,
       odpoledniHours_14_22: odpoledni,
       nightHours: night,
-      // We only know SO+NE total; keep split null and let UI/model handle if needed
-      saturdayHours: null,
+      // Weekend total (SO+NE) is stored here as a carrier value; sundayHours remains null.
+      saturdayHours: weekendTotal,
       sundayHours: null,
       holidayHours: null,
       overtimeHours: overtime25,
@@ -91,11 +98,7 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
       missingFields,
     });
 
-    // Add weekend total as a soft hint in missingFields if present
-    if (weekendTotal) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (employees[employees.length - 1] as any).weekendHoursTotal = weekendTotal;
-    }
+    // Note: weekendTotal is stored in saturdayHours; do not add extra fields.
   }
 
   return { employees, parsedCount: employees.length };

@@ -1186,6 +1186,8 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         const normalize = (s: string) =>
           (s || '')
             .toLowerCase()
+            .normalize('NFKD')
+            .replace(/\p{Diacritic}+/gu, '')
             .replace(/\s+/g, ' ')
             .replace(/[^\p{L}\p{N}\s-]+/gu, '')
             .trim();
