@@ -16,6 +16,7 @@ import { calculatePayroll as calculatePayrollUtil } from '../utils/payrollUtils'
 import { generatePayrollPDF } from '../utils/pdfUtils';
 import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
+import { parseBremboTimesheetText } from '../utils/bremboTimesheetParser';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1144,22 +1145,40 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // This avoids sending a large base64 file payload to Vercel and prevents timeouts for text-based PDFs.
         const parsedFile = await parseFileClient(uploadFile);
 
-        // Stage 2: send extracted text/tables to Gemini for structuring.
-        // If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
-        const structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
-          ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
-              mode: 'timesheet',
-              runId,
-              prompt,
-              sourceText: parsedFile.text,
-              tables: parsedFile.tables,
-            })
-          : await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
-              mode: 'timesheet',
-              file: uploadFile,
-              runId,
-              prompt,
-            });
+        // Stage 2:
+        // - If this is the known Brembo “Pracovní list zaměstnance” format, parse deterministically (no Gemini).
+        // - Otherwise, send extracted text/tables to Gemini for structuring.
+        // - If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
+        let structured: { employees?: any[]; missingGlobal?: string[] } | null = null;
+        const isBremboTimesheet =
+          typeof parsedFile.text === 'string' &&
+          /Pracovní list zaměstnance/i.test(parsedFile.text) &&
+          /Celková odpracovaná doba/i.test(parsedFile.text) &&
+          /Příplatek (odpolední|noc)/i.test(parsedFile.text);
+
+        if (isBremboTimesheet) {
+          const local = parseBremboTimesheetText(parsedFile.text);
+          if (local.parsedCount > 0) {
+            structured = { employees: local.employees };
+          }
+        }
+
+        if (!structured) {
+          structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
+            ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
+                mode: 'timesheet',
+                runId,
+                prompt,
+                sourceText: parsedFile.text.slice(0, 180_000), // cap to keep structuring fast
+                tables: parsedFile.tables,
+              })
+            : await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
+                mode: 'timesheet',
+                file: uploadFile,
+                runId,
+                prompt,
+              });
+        }
 
         const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
         const employees = Array.isArray(structured?.employees) ? structured.employees : [];
