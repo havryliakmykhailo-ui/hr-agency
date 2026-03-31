@@ -1119,9 +1119,15 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     if (!uploadFile || !uploadFactory) return;
 
     setIsUploading(true);
+    // #region agent log
+    fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:entry',message:'Payroll upload submit (before parse)',data:{uploadMonth,uploadFactory,uploadFileName:uploadFile.name,uploadFileType:uploadFile.type,uploadFileSize:uploadFile.size},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     setTimeout(() => {
       // Simulate Parsing
       const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
+      // #region agent log
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:factoryWorkers',message:'Simulated parsing selected workers',data:{workersCount:factoryWorkers.length,workerIdsSample:factoryWorkers.slice(0,10).map(w=>w.id)},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
         const hours = 160 + Math.floor(Math.random() * 40);
         const rate = w.hourlyRate || 150;
@@ -1132,15 +1138,23 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           net += 2000;
         }
 
+        const detectedAdvancesTotal = Math.floor(Math.random() * 2) * 1000; // Randomly detect some advances
+        // #region agent log
+        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:line',message:'Simulated payroll line generated',data:{workerId:w.id,workerName:w.name,hours,rate,net,detectedAdvancesTotal},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
+
         return {
           workerId: w.id,
           net,
           hours,
           rate,
-          detectedAdvancesTotal: Math.floor(Math.random() * 2) * 1000 // Randomly detect some advances
+          detectedAdvancesTotal
         };
       });
 
+      // #region agent log
+      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:beforeAddPayrollBatch',message:'Calling addPayrollBatch (simulated)',data:{uploadMonth,uploadFactory,newLinesCount:newLines.length,detectedAdvancesSum:newLines.reduce((s,l)=>s+(l.detectedAdvancesTotal||0),0)},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       addPayrollBatch({
         factoryId: uploadFactory,
         month: uploadMonth,
