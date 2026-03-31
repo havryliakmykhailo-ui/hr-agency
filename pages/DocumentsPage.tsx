@@ -191,7 +191,8 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
         } as any);
         setShowUpload(false);
         setUploadFile(null);
-        alert('Документ завантажено, але OCR не спрацював. Перевірте налаштування GEMINI_API_KEY на Vercel.');
+        const msg = err instanceof Error ? err.message : String(err || 'Unknown error');
+        alert(`Документ завантажено, але OCR не спрацював.\n\n${msg}`);
       }
     })();
   };

@@ -1195,7 +1195,8 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
       } catch (err) {
         console.error('Payroll OCR parse failed:', err);
         setIsUploading(false);
-        alert('Не вдалося розпізнати файл через OCR. Перевір GEMINI_API_KEY на Vercel.');
+        const msg = err instanceof Error ? err.message : String(err || 'Unknown error');
+        alert(`Не вдалося розпізнати файл через OCR.\n\n${msg}`);
       }
     })();
   };
