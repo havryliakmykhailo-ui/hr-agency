@@ -355,7 +355,22 @@ const MainLayout: React.FC<{ user: User, onLogout: () => void }> = ({ user, onLo
             <div className="absolute bottom-[-10%] left-[10%] w-[70vw] h-[70vw] rounded-full bg-purple-400/20 dark:bg-purple-600/20 blur-[60px] mix-blend-multiply dark:mix-blend-screen opacity-60"></div>
           </div>
           
-          <div className={`mx-auto animate-fade-in-up min-h-0 flex flex-1 flex-col relative z-10 ${currentView === 'CHATS' || currentView === 'FACTORIES' ? 'max-w-none w-full' : 'max-w-[1400px] 2xl:max-w-[1680px]'} `}>
+          <div className={`mx-auto animate-fade-in-up min-h-0 flex flex-1 flex-col relative z-10 ${
+            (
+              currentView === 'CHATS' ||
+              currentView === 'FACTORIES' ||
+              currentView === 'WORKERS' ||
+              currentView === 'REQUESTS' ||
+              currentView === 'SHIFTS' ||
+              currentView === 'HOUSING' ||
+              currentView === 'DOCUMENTS' ||
+              currentView === 'CRM' ||
+              currentView === 'BROADCASTS' ||
+              currentView === 'FINANCE'
+            )
+              ? 'max-w-none w-full'
+              : 'max-w-[1400px] 2xl:max-w-[1680px]'
+          } `}>
             {renderContent()}
           </div>
         </main>
