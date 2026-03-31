@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, WorkerDocument } from '../types';
 import { useStore } from '../contexts/StoreContext';
 import { IconSearch, IconDocument, IconEye, IconX, IconCreditCard } from '../components/Icons';
+import { geminiOcr } from '../utils/ocrClient';
 
 const docTypeLabels: Record<string, string> = {
   'PASSPORT': 'Паспорт',
@@ -143,19 +144,56 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
     e.preventDefault();
     if (!uploadFile) return;
     
-    // Create fake URL for demo
-    const fakeUrl = URL.createObjectURL(uploadFile);
-    
-    addDocument({
-      workerId: user.id,
-      type: uploadType as any,
-      imageUrl: fakeUrl,
-      expiryDate: '2030-01-01' // Mock expiry for now, OCR will update
-    });
-    
-    setShowUpload(false);
-    setUploadFile(null);
-    alert('Документ успішно відправлено на перевірку та розпізнавання AI.');
+    (async () => {
+      try {
+        const fakeUrl = URL.createObjectURL(uploadFile);
+        const runId = `doc_${user.id}_${Date.now()}`;
+
+        const parsed = await geminiOcr<{
+          docType?: string | null;
+          number?: string | null;
+          expiryDate?: string | null;
+          birthDate?: string | null;
+          fullName?: string | null;
+          missingFields?: string[];
+        }>({
+          mode: 'document',
+          file: uploadFile,
+          runId,
+          prompt:
+            `Document type is ${uploadType}. Extract: number, expiryDate, birthDate, fullName. Return JSON only; no invented values.`,
+        });
+
+        await addDocument({
+          workerId: user.id,
+          type: uploadType as any,
+          imageUrl: fakeUrl,
+          number: parsed?.number || undefined,
+          expiryDate: parsed?.expiryDate || undefined,
+          extractedFieldsJson: JSON.stringify(parsed || {}),
+        } as any);
+
+        setShowUpload(false);
+        setUploadFile(null);
+        alert(
+          parsed?.missingFields?.length
+            ? `Документ завантажено. OCR частково неповний: ${parsed.missingFields.join(', ')}`
+            : 'Документ успішно завантажено і розпізнано (OCR).'
+        );
+      } catch (err: any) {
+        console.error('OCR upload failed:', err);
+        // Fallback: keep upload but without extracted fields
+        const fakeUrl = URL.createObjectURL(uploadFile);
+        await addDocument({
+          workerId: user.id,
+          type: uploadType as any,
+          imageUrl: fakeUrl,
+        } as any);
+        setShowUpload(false);
+        setUploadFile(null);
+        alert('Документ завантажено, але OCR не спрацював. Перевірте налаштування GEMINI_API_KEY на Vercel.');
+      }
+    })();
   };
 
   const handleStatusChange = (status: 'APPROVED' | 'REJECTED' | 'NEEDS_FIX') => {

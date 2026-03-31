@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { StoreState } from './types';
 import { BlacklistEntry, QnA, AILog, Broadcast, AppNotification, Note, SystemRequest } from '../../types';
+import { geminiOcr } from '../../utils/ocrClient';
 
 export const useOtherActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
@@ -38,14 +39,14 @@ export const useOtherActions = (
   }, [setState, addAuditLog, addNotification]);
 
   const simulateOCR = useCallback(async (file: File) => {
-    console.log('Simulating OCR for:', file.name);
-    await new Promise(r => setTimeout(r, 2000));
-    return {
-      name: 'Іванов Іван Іванович',
-      passportNumber: 'AB123456',
-      birthDate: '1990-01-01',
-      expiryDate: '2030-01-01'
-    };
+    const runId = `doc_${Date.now()}`;
+    return await geminiOcr({
+      mode: 'document',
+      file,
+      runId,
+      prompt:
+        'Extract document fields from the file. Return JSON with: fullName, number, birthDate, expiryDate. If missing, set null and list missingFields. Do not invent values.',
+    });
   }, []);
 
   const addBlacklist = useCallback((entry: Omit<BlacklistEntry, 'id' | 'createdAt'>) => {

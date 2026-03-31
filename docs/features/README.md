@@ -16,6 +16,7 @@
 | [shifts.md](./shifts.md) | Графіки змін |
 | [housing.md](./housing.md) | Житло, кімнати, ліжка |
 | [documents.md](./documents.md) | Документи працівників |
+| [gemini-ocr.md](./gemini-ocr.md) | OCR через Gemini (Vercel) |
 | [finance.md](./finance.md) | Фінанси, аванси, зарплата |
 | [crm-client-base.md](./crm-client-base.md) | База клієнтів (CRM) |
 | [broadcasts.md](./broadcasts.md) | Розсилки |

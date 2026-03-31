@@ -14,6 +14,7 @@ import { WorkerQuickActions } from '../components/WorkerQuickActions';
 import { WorkerDocumentsModal } from '../components/WorkerDocumentsModal';
 import { calculatePayroll as calculatePayrollUtil } from '../utils/payrollUtils';
 import { generatePayrollPDF } from '../utils/pdfUtils';
+import { geminiOcr } from '../utils/ocrClient';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1122,52 +1123,81 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     // #region agent log
     fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:entry',message:'Payroll upload submit (before parse)',data:{uploadMonth,uploadFactory,uploadFileName:uploadFile.name,uploadFileType:uploadFile.type,uploadFileSize:uploadFile.size},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
-    setTimeout(() => {
-      // Simulate Parsing
-      const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
-      // #region agent log
-      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:factoryWorkers',message:'Simulated parsing selected workers',data:{workersCount:factoryWorkers.length,workerIdsSample:factoryWorkers.slice(0,10).map(w=>w.id)},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-      const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
-        const hours = 160 + Math.floor(Math.random() * 40);
-        const rate = w.hourlyRate || 150;
-        let net = hours * rate;
-        
-        // Basic simulation of calculation logic if present
-        if (w.calculationLogic && w.calculationLogic.includes('bonus')) {
-          net += 2000;
-        }
+    (async () => {
+      try {
+        const runId = `ts_${uploadFactory}_${uploadMonth}_${Date.now()}`;
+        const prompt = [
+          'Extract payroll/timesheet data for ALL employees contained in the file.',
+          'Output employees array with fields: fullName, personalNumber, totalWorkedHours, baseHours, odpoledniHours_14_22, nightHours, saturdayHours, sundayHours, holidayHours, overtimeHours, overtimeWeekendHours, safetyBreakHours, obstacles{kind,hoursOrDays,percent}, vyrobniPremie, vyrobniPremieEligible, missingFields.',
+          'Important rules for this factory:',
+          '- Do NOT add bonus za dopravu (cancelled since 1.1.2026).',
+          '- Do NOT add docházkový měsíční bonus (cancelled since 1.1.2026).',
+          '- Odpolední shift bonus applies ONLY for 14:00–22:00 hours (7 Kč/hour); do not apply to 12h shifts.',
+          '- If překážky on employer side are present, classify as porucha=80%, živelné=60%, jiné=100%.',
+          '- Never invent missing values; return null and list missingFields.',
+          `Target month: ${uploadMonth}.`,
+        ].join('\n');
 
-        const detectedAdvancesTotal = Math.floor(Math.random() * 2) * 1000; // Randomly detect some advances
-        // #region agent log
-        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:line',message:'Simulated payroll line generated',data:{workerId:w.id,workerName:w.name,hours,rate,net,detectedAdvancesTotal},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
+        const parsed = await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
+          mode: 'timesheet',
+          file: uploadFile,
+          runId,
+          prompt,
+        });
 
-        return {
-          workerId: w.id,
-          net,
-          hours,
-          rate,
-          detectedAdvancesTotal
+        const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
+        const employees = Array.isArray(parsed?.employees) ? parsed.employees : [];
+
+        const normalize = (s: string) =>
+          (s || '')
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .replace(/[^\p{L}\p{N}\s-]+/gu, '')
+            .trim();
+
+        const byName = new Map<string, any>();
+        employees.forEach((e) => {
+          const key = normalize(String(e?.fullName || ''));
+          if (key) byName.set(key, e);
+        });
+
+        const toHoursFloat = (hmm: string | null | undefined) => {
+          if (!hmm || typeof hmm !== 'string') return 0;
+          const m = /^(\d+):(\d{2})$/.exec(hmm.trim());
+          if (!m) return 0;
+          const h = Number(m[1]);
+          const mm = Number(m[2]);
+          return h + mm / 60;
         };
-      });
 
-      // #region agent log
-      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/FinancePage.tsx:handleUploadSubmit:beforeAddPayrollBatch',message:'Calling addPayrollBatch (simulated)',data:{uploadMonth,uploadFactory,newLinesCount:newLines.length,detectedAdvancesSum:newLines.reduce((s,l)=>s+(l.detectedAdvancesTotal||0),0)},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-      addPayrollBatch({
-        factoryId: uploadFactory,
-        month: uploadMonth,
-        fileUrl: '#',
-        uploadedBy: user.id
-      }, newLines);
+        const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
+          const rec = byName.get(normalize(w.name)) || null;
+          const hours = toHoursFloat(rec?.totalWorkedHours) || toHoursFloat(rec?.baseHours) || 0;
+          const rate = w.hourlyRate || 150;
+          const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
-      setIsUploading(false);
-      setShowUploadModal(false);
-      setUploadFile(null);
-      setUploadFactory('');
-      setViewMode('BATCHES'); // Switch to batches view
-    }, 1500);
+          // IMPORTANT: do not create advances here; only pass detected total if file explicitly contains it
+          const detectedAdvancesTotal = 0;
+
+          return { workerId: w.id, net, hours, rate, detectedAdvancesTotal };
+        });
+
+        addPayrollBatch(
+          { factoryId: uploadFactory, month: uploadMonth, fileUrl: '#', uploadedBy: user.id },
+          newLines
+        );
+
+        setIsUploading(false);
+        setShowUploadModal(false);
+        setUploadFile(null);
+        setUploadFactory('');
+        setViewMode('BATCHES');
+      } catch (err) {
+        console.error('Payroll OCR parse failed:', err);
+        setIsUploading(false);
+        alert('Не вдалося розпізнати файл через OCR. Перевір GEMINI_API_KEY на Vercel.');
+      }
+    })();
   };
 
   const handleApplyBatch = (batchId: string) => {

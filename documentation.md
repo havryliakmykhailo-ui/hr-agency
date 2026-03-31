@@ -10,6 +10,8 @@
 
 **Збереження даних при зміні/видаленні координатора (FK, задачі, нотатки):** [docs/features/coordinator-data-retention.md](docs/features/coordinator-data-retention.md).
 
+**OCR/витяг даних з PDF/IMG через Gemini (Vercel serverless):** [docs/features/gemini-ocr.md](docs/features/gemini-ocr.md).
+
 **Окрема документація по кожному модулю/фічі:** [docs/features/README.md](docs/features/README.md).
 
 ## Підключення Supabase
