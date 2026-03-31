@@ -35,6 +35,61 @@ function jsonResponse(res: ServerResponse, statusCode: number, payload: any) {
   res.end(JSON.stringify(payload));
 }
 
+function extractJsonFromText(text: string): any | null {
+  const s = (text || '').trim();
+  if (!s) return null;
+
+  // Fast path
+  try {
+    return JSON.parse(s);
+  } catch {
+    // continue
+  }
+
+  // Try to extract the first JSON object/array substring.
+  const firstObj = s.indexOf('{');
+  const firstArr = s.indexOf('[');
+  let start = -1;
+  if (firstObj === -1) start = firstArr;
+  else if (firstArr === -1) start = firstObj;
+  else start = Math.min(firstObj, firstArr);
+  if (start === -1) return null;
+
+  const open = s[start];
+  const close = open === '{' ? '}' : ']';
+
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      continue;
+    }
+    if (ch === open) depth++;
+    else if (ch === close) {
+      depth--;
+      if (depth === 0) {
+        const candidate = s.slice(start, i + 1);
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 export default async function handler(req: IncomingMessage & { method?: string }, res: ServerResponse) {
   if (req.method !== 'POST') {
     jsonResponse(res, 405, { ok: false, error: 'Method Not Allowed' });
@@ -176,11 +231,8 @@ export default async function handler(req: IncomingMessage & { method?: string }
       throw lastErr || new Error('No compatible Gemini model found');
     }
 
-    let parsed: any;
-    try {
-      parsed = JSON.parse(text);
-    } catch (e: any) {
-      // If model ignored responseMimeType and returned non-JSON, return a JSON error with raw snippet.
+    const parsed = extractJsonFromText(text);
+    if (!parsed) {
       jsonResponse(res, 502, {
         ok: false,
         runId,
