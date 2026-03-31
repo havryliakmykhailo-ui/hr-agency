@@ -14,7 +14,7 @@ import { WorkerQuickActions } from '../components/WorkerQuickActions';
 import { WorkerDocumentsModal } from '../components/WorkerDocumentsModal';
 import { calculatePayroll as calculatePayrollUtil } from '../utils/payrollUtils';
 import { generatePayrollPDF } from '../utils/pdfUtils';
-import { geminiOcr } from '../utils/ocrClient';
+import { geminiOcr, geminiStructure, parseFile } from '../utils/ocrClient';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1126,27 +1126,41 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     (async () => {
       try {
         const runId = `ts_${uploadFactory}_${uploadMonth}_${Date.now()}`;
-        const prompt = [
-          'Extract payroll/timesheet data for ALL employees contained in the file.',
-          'Output employees array with fields: fullName, personalNumber, totalWorkedHours, baseHours, odpoledniHours_14_22, nightHours, saturdayHours, sundayHours, holidayHours, overtimeHours, overtimeWeekendHours, safetyBreakHours, obstacles{kind,hoursOrDays,percent}, vyrobniPremie, vyrobniPremieEligible, missingFields.',
-          'Important rules for this factory:',
-          '- Do NOT add bonus za dopravu (cancelled since 1.1.2026).',
-          '- Do NOT add docházkový měsíční bonus (cancelled since 1.1.2026).',
-          '- Odpolední shift bonus applies ONLY for 14:00–22:00 hours (7 Kč/hour); do not apply to 12h shifts.',
-          '- If překážky on employer side are present, classify as porucha=80%, živelné=60%, jiné=100%.',
-          '- Never invent missing values; return null and list missingFields.',
-          `Target month: ${uploadMonth}.`,
-        ].join('\n');
+        const factory = factories.find(f => f.id === uploadFactory) || null;
+        const factoryPrompt = [
+          factory?.factoryModelConfig?.importTemplate || '',
+          factory?.factoryModelConfig?.conditions ? `\n\nУмови розрахунку:\n${factory.factoryModelConfig.conditions}` : '',
+          factory?.factoryModelConfig?.logic ? `\n\nЛогіка розрахунку:\n${factory.factoryModelConfig.logic}` : '',
+        ].join('').trim();
 
-        const parsed = await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
-          mode: 'timesheet',
-          file: uploadFile,
-          runId,
-          prompt,
-        });
+        const prompt = [
+          factoryPrompt,
+          '',
+          `Target month: ${uploadMonth}.`,
+        ].filter(Boolean).join('\n');
+
+        // Stage 1: parse file deterministically (PDF/XLSX/DOCX/CSV)
+        const parsedFile = await parseFile({ file: uploadFile });
+
+        // Stage 2: send extracted text/tables to Gemini for structuring.
+        // If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
+        const structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
+          ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
+              mode: 'timesheet',
+              runId,
+              prompt,
+              sourceText: parsedFile.text,
+              tables: parsedFile.tables,
+            })
+          : await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
+              mode: 'timesheet',
+              file: uploadFile,
+              runId,
+              prompt,
+            });
 
         const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
-        const employees = Array.isArray(parsed?.employees) ? parsed.employees : [];
+        const employees = Array.isArray(structured?.employees) ? structured.employees : [];
 
         const normalize = (s: string) =>
           (s || '')

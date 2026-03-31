@@ -46,3 +46,85 @@ export async function geminiOcr<T = any>(args: {
   return json.result as T;
 }
 
+export async function parseFile(args: { file: File }): Promise<{
+  text: string;
+  tables: { name: string; csv: string }[];
+  needsOcr?: boolean;
+  notes?: string[];
+  meta?: any;
+}> {
+  const dataUrl = await fileToDataUrl(args.file);
+  const res = await fetch('/api/parse-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      dataUrl,
+      fileName: args.file.name,
+    }),
+  });
+
+  const raw = await res.text();
+  const json = (() => {
+    try {
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  if (!res.ok || !json?.ok) {
+    const serverMsg =
+      json?.error ||
+      json?.message ||
+      (typeof raw === 'string' && raw.trim() ? raw.slice(0, 400) : null);
+    throw new Error(serverMsg || `Parse failed (${res.status})`);
+  }
+
+  return {
+    text: String(json.text || ''),
+    tables: Array.isArray(json.tables) ? json.tables : [],
+    needsOcr: Boolean(json.needsOcr),
+    notes: Array.isArray(json.notes) ? json.notes : undefined,
+    meta: json.meta,
+  };
+}
+
+export async function geminiStructure<T = any>(args: {
+  mode: GeminiOcrMode;
+  sourceText: string;
+  tables?: { name: string; csv: string }[];
+  prompt: string;
+  runId: string;
+}): Promise<T> {
+  const res = await fetch('/api/gemini-structure', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: args.mode,
+      runId: args.runId,
+      prompt: args.prompt,
+      sourceText: args.sourceText,
+      tables: args.tables || [],
+    }),
+  });
+
+  const raw = await res.text();
+  const json = (() => {
+    try {
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  if (!res.ok || !json?.ok) {
+    const serverMsg =
+      json?.error ||
+      json?.message ||
+      (typeof raw === 'string' && raw.trim() ? raw.slice(0, 400) : null);
+    throw new Error(serverMsg || `Structuring failed (${res.status})`);
+  }
+
+  return json.result as T;
+}
+
