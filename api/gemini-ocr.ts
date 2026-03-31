@@ -29,19 +29,21 @@ function extractDataUrlParts(dataUrl: string): { mimeType: string; base64: strin
   return { mimeType: m[1], base64: m[2] };
 }
 
+function jsonResponse(res: ServerResponse, statusCode: number, payload: any) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(payload));
+}
+
 export default async function handler(req: IncomingMessage & { method?: string }, res: ServerResponse) {
   if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ ok: false, error: 'Method Not Allowed' }));
+    jsonResponse(res, 405, { ok: false, error: 'Method Not Allowed' });
     return;
   }
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
-    res.statusCode = 500;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ ok: false, error: 'Missing GEMINI_API_KEY' }));
+    jsonResponse(res, 500, { ok: false, error: 'Missing GEMINI_API_KEY' });
     return;
   }
 
@@ -49,9 +51,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
   try {
     body = await readJson(req);
   } catch {
-    res.statusCode = 400;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
+    jsonResponse(res, 400, { ok: false, error: 'Invalid JSON' });
     return;
   }
 
@@ -61,9 +61,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
   const dataUrl = safeString(body?.dataUrl);
   const parts = extractDataUrlParts(dataUrl);
   if (!parts) {
-    res.statusCode = 400;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ ok: false, error: 'dataUrl must be base64 data URL' }));
+    jsonResponse(res, 400, { ok: false, runId, error: 'dataUrl must be base64 data URL' });
     return;
   }
 
@@ -178,27 +176,25 @@ export default async function handler(req: IncomingMessage & { method?: string }
       throw lastErr || new Error('No compatible Gemini model found');
     }
 
-    res.statusCode = 200;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(
-      JSON.stringify({
-        ok: true,
+    let parsed: any;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e: any) {
+      // If model ignored responseMimeType and returned non-JSON, return a JSON error with raw snippet.
+      jsonResponse(res, 502, {
+        ok: false,
         runId,
         mode,
         model: usedModel,
-        result: JSON.parse(text),
-      })
-    );
+        error: 'Model returned non-JSON output',
+        rawSnippet: safeString(text, 2000),
+      });
+      return;
+    }
+
+    jsonResponse(res, 200, { ok: true, runId, mode, model: usedModel, result: parsed });
   } catch (e: any) {
-    res.statusCode = 500;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(
-      JSON.stringify({
-        ok: false,
-        runId,
-        error: e?.message || 'Gemini OCR failed',
-      })
-    );
+    jsonResponse(res, 500, { ok: false, runId, mode, error: e?.message || 'Gemini OCR failed' });
   }
 }
 

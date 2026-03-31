@@ -26,10 +26,23 @@ export async function geminiOcr<T = any>(args: {
       runId: args.runId,
     }),
   });
-  const json = await res.json().catch(() => null);
+  const raw = await res.text();
+  const json = (() => {
+    try {
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   if (!res.ok || !json?.ok) {
-    throw new Error(json?.error || `OCR failed (${res.status})`);
+    const serverMsg =
+      json?.error ||
+      json?.message ||
+      (typeof raw === 'string' && raw.trim() ? raw.slice(0, 400) : null);
+    throw new Error(serverMsg || `OCR failed (${res.status})`);
   }
+
   return json.result as T;
 }
 
