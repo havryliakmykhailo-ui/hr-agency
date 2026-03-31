@@ -16,7 +16,7 @@
 
 ## DEMO режим
 
-Якщо `VITE_DEMO_MODE=true`, при помилці логіну можливий fallback на seed-користувачів з `constants.tsx` (окремий сценарій для UI).
+DEMO/seed fallback для логіну вимкнений: у продакшені використовується тільки Supabase Auth + профіль з `public.users`.
 
 ## Файли
 

@@ -3,16 +3,6 @@ import { supabase } from '../src/lib/supabase';
 import { StoreState, StoreContextType } from './store/types';
 import { initialState } from './store/initialState';
 import { User } from '../types';
-import {
-  SEED_USERS,
-  SEED_FACTORIES,
-  SEED_HOUSING,
-  SEED_ROOMS,
-  SEED_BEDS,
-  SEED_CHAT_GROUPS,
-  SEED_CHAT_MESSAGES,
-  SEED_REGISTRATION_LINKS,
-} from '../constants';
 import { 
   fetchUsers, fetchFactories, fetchHousing, fetchRegistrationLinks, 
   fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups, fetchAppState 
@@ -44,7 +34,6 @@ export const StoreProvider: React.FC<{
 }> = ({ children, currentUser, setAppCurrentUser }) => {
   const [state, setState] = useState<StoreState>(initialState);
   const stateRef = useRef<StoreState>(state);
-  const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
 
   useEffect(() => {
     stateRef.current = state;
@@ -78,18 +67,15 @@ export const StoreProvider: React.FC<{
           appStateRes,
         ] = settled;
 
-        // IMPORTANT:
-        // - In DEMO mode we fallback to seed data to make the UI usable.
-        // - In real mode we never inject seed data; we show empty lists and rely on real DB.
-        const rawUsers = usersRes.status === 'fulfilled' && usersRes.value.length ? usersRes.value : (demoMode ? (SEED_USERS as any[]) : []);
-        const users = mergeUsersWithCurrentUser(rawUsers as User[], currentUser);
-        const factories = factoriesRes.status === 'fulfilled' && factoriesRes.value.length ? factoriesRes.value : (demoMode ? (SEED_FACTORIES as any[]) : []);
-        const housing = housingRes.status === 'fulfilled' && housingRes.value.length ? housingRes.value : (demoMode ? (SEED_HOUSING as any[]) : []);
-        const regLinks = regLinksRes.status === 'fulfilled' && regLinksRes.value.length ? regLinksRes.value : (demoMode ? (SEED_REGISTRATION_LINKS as any[]) : []);
-        const rooms = roomsRes.status === 'fulfilled' && roomsRes.value.length ? roomsRes.value : (demoMode ? (SEED_ROOMS as any[]) : []);
-        const beds = bedsRes.status === 'fulfilled' && bedsRes.value.length ? bedsRes.value : (demoMode ? (SEED_BEDS as any[]) : []);
-        const chatMessages = chatMessagesRes.status === 'fulfilled' && chatMessagesRes.value.length ? chatMessagesRes.value : (demoMode ? (SEED_CHAT_MESSAGES as any[]) : []);
-        const chatGroups = chatGroupsRes.status === 'fulfilled' && chatGroupsRes.value.length ? chatGroupsRes.value : (demoMode ? (SEED_CHAT_GROUPS as any[]) : []);
+        const rawUsers = usersRes.status === 'fulfilled' ? usersRes.value : [];
+        const users = mergeUsersWithCurrentUser((rawUsers || []) as User[], currentUser);
+        const factories = factoriesRes.status === 'fulfilled' ? factoriesRes.value : [];
+        const housing = housingRes.status === 'fulfilled' ? housingRes.value : [];
+        const regLinks = regLinksRes.status === 'fulfilled' ? regLinksRes.value : [];
+        const rooms = roomsRes.status === 'fulfilled' ? roomsRes.value : [];
+        const beds = bedsRes.status === 'fulfilled' ? bedsRes.value : [];
+        const chatMessages = chatMessagesRes.status === 'fulfilled' ? chatMessagesRes.value : [];
+        const chatGroups = chatGroupsRes.status === 'fulfilled' ? chatGroupsRes.value : [];
         const appState = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
 
         setState(prev => ({
@@ -109,7 +95,7 @@ export const StoreProvider: React.FC<{
       }
     };
     init();
-  }, [currentUser?.id, demoMode]);
+  }, [currentUser?.id]);
 
   // Sync state to Supabase (Debounced)
   useEffect(() => {

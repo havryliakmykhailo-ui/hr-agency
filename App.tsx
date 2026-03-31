@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { User } from './types';
 import { StoreProvider, useStore } from './contexts/StoreContext';
 import { supabase } from './src/lib/supabase';
-import { SEED_USERS } from './constants';
 import { 
   IconHome, IconUsers, IconFactory, IconShield, 
   IconMenu, IconSearch, IconBell, IconMegaphone, IconDocument, IconSun, 
@@ -625,7 +624,6 @@ const RegistrationScreen: React.FC<{ token: string, onDone: () => void }> = ({ t
 
 const AppRouter: React.FC<{ currentUser: User | null, setCurrentUser: (u: User | null) => void }> = ({ currentUser, setCurrentUser }) => {
   const { users, addAuditLog } = useStore();
-  const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
   
   // Basic routing using URL param
   const urlParams = new URLSearchParams(window.location.search);
@@ -646,16 +644,6 @@ const AppRouter: React.FC<{ currentUser: User | null, setCurrentUser: (u: User |
           });
 
           if (error) {
-            if (demoMode) {
-              const demoPass = 'demo12345';
-              const seedMatch = (SEED_USERS as any[]).find(u => (u.email || '').toLowerCase() === email.toLowerCase());
-              if (seedMatch && pwd === demoPass) {
-                addAuditLog('SYSTEM', 'Система', `DEMO login\nКористувач: ${seedMatch.email}`);
-                setCurrentUser(seedMatch as User);
-                return '';
-              }
-              return `DEMO: невірний пароль (використай "${demoPass}") або email не з демо-списку`;
-            }
             return error.message;
           }
 

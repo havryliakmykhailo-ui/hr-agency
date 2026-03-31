@@ -8,7 +8,7 @@
 
 - **`StoreProvider`** (`contexts/StoreContext.tsx`) ініціалізує стан і підключає хуки дій: `useUserActions`, `useFactoryActions`, `useChatActions` тощо.
 - При монтуванні паралельно викликаються `fetchUsers`, `fetchFactories`, `fetchHousing`, … з `contexts/store/api.ts`.
-- Якщо `VITE_DEMO_MODE=true` і таблиця порожня або запит не вдався, частина сутностей підставляється з `constants.tsx` (SEED_*). У продакшені з `VITE_DEMO_MODE=false` seed не підмішується.
+- DEMO/seed підмішування вимкнене: store працює тільки з реальними даними з Supabase.
 - Частина «загального» стану може зберігатися в таблиці `app_state` (debounced upsert для ролей OWNER/COORDINATOR), щоб зберегти налаштування між сесіями; WORKER цей запис не робить (менше шуму та конфліктів з RLS).
 
 ## Файли

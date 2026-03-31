@@ -83,7 +83,7 @@ sequenceDiagram
 flowchart LR
   Start([Монтування StoreProvider]) --> P["Promise.allSettled:\nusers, factories, housing,\nrooms, beds, chats,\napp_state, ..."]
   P --> M{DEMO mode?}
-  M -->|VITE_DEMO_MODE=true\nі таблиці порожні| Seed["Підстановка SEED_* з constants"]
+  %% DEMO/seed підмішування вимкнене в продакшені
   M -->|інакше| Real["Лише дані з БД"]
   Seed --> UI[setState → UI]
   Real --> UI
