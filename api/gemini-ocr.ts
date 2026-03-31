@@ -130,22 +130,54 @@ export default async function handler(req: IncomingMessage & { method?: string }
 
   try {
     const genai = new GoogleGenerativeAI(apiKey);
-    const model = genai.getGenerativeModel({
-      model: process.env.GEMINI_MODEL || 'gemini-1.5-flash',
-      generationConfig: { responseMimeType: 'application/json', temperature: 0 },
-    });
+    const modelCandidates = [
+      safeString(process.env.GEMINI_MODEL || ''),
+      'gemini-flash-latest',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-pro',
+    ].filter(Boolean);
 
-    const result = await model.generateContent([
-      {
-        inlineData: {
-          mimeType: parts.mimeType,
-          data: parts.base64,
-        },
-      },
-      { text: prompt },
-    ]);
+    let lastErr: any = null;
+    let usedModel: string | null = null;
+    let text: string | null = null;
 
-    const text = result.response.text();
+    for (const modelName of modelCandidates) {
+      try {
+        const model = genai.getGenerativeModel({
+          model: modelName,
+          generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+        });
+
+        const result = await model.generateContent([
+          {
+            inlineData: {
+              mimeType: parts.mimeType,
+              data: parts.base64,
+            },
+          },
+          { text: prompt },
+        ]);
+
+        text = result.response.text();
+        usedModel = modelName;
+        break;
+      } catch (e: any) {
+        lastErr = e;
+        // If the model is not found, try the next candidate.
+        const msg = String(e?.message || '');
+        if (msg.includes('404') || msg.includes('models/') || msg.includes('not found')) {
+          continue;
+        }
+        // For other errors (quota, permissions, etc.) fail fast.
+        throw e;
+      }
+    }
+
+    if (!text || !usedModel) {
+      throw lastErr || new Error('No compatible Gemini model found');
+    }
+
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
     res.end(
@@ -153,6 +185,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
         ok: true,
         runId,
         mode,
+        model: usedModel,
         result: JSON.parse(text),
       })
     );
