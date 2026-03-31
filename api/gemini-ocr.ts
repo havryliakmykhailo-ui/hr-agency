@@ -90,6 +90,47 @@ function extractJsonFromText(text: string): any | null {
   return null;
 }
 
+async function generateWithModel(genai: GoogleGenerativeAI, modelName: string, parts: { mimeType: string; base64: string }, prompt: string, responseMimeType?: string) {
+  const model = genai.getGenerativeModel({
+    model: modelName,
+    generationConfig: responseMimeType
+      ? { responseMimeType, temperature: 0 }
+      : { temperature: 0 },
+  });
+
+  const result = await model.generateContent([
+    {
+      inlineData: {
+        mimeType: parts.mimeType,
+        data: parts.base64,
+      },
+    },
+    { text: prompt },
+  ]);
+
+  return result.response.text();
+}
+
+async function pickModelAndRun(
+  genai: GoogleGenerativeAI,
+  modelCandidates: string[],
+  runner: (modelName: string) => Promise<string>
+): Promise<{ usedModel: string; text: string }> {
+  let lastErr: any = null;
+  for (const modelName of modelCandidates) {
+    try {
+      const text = await runner(modelName);
+      return { usedModel: modelName, text };
+    } catch (e: any) {
+      lastErr = e;
+      const msg = String(e?.message || '');
+      if (msg.includes('404') || msg.includes('models/') || msg.includes('not found')) continue;
+      throw e;
+    }
+  }
+  throw lastErr || new Error('No compatible Gemini model found');
+}
+
 export default async function handler(req: IncomingMessage & { method?: string }, res: ServerResponse) {
   if (req.method !== 'POST') {
     jsonResponse(res, 405, { ok: false, error: 'Method Not Allowed' });
@@ -191,45 +232,70 @@ export default async function handler(req: IncomingMessage & { method?: string }
       'gemini-2.5-pro',
     ].filter(Boolean);
 
-    let lastErr: any = null;
-    let usedModel: string | null = null;
-    let text: string | null = null;
+    // Two-stage flow for TIMESHEET:
+    // 1) OCR/Transcribe to plain text (more stable than forcing JSON with multimodal output)
+    // 2) Summarize/structure into strict JSON from the transcript (text-only reasoning)
+    if (mode === 'timesheet') {
+      const stage1Prompt = [
+        'You are extracting text from a timesheet / employee working sheet document.',
+        'Return ONLY plain text. No JSON, no markdown.',
+        'Focus on lines that include:',
+        '- Zaměstnanec, Osobní číslo, Období, Model, Středisko',
+        '- Celková odpracovaná doba, Hodinová mzda, Příplatek odpolední, Příplatek noc, Přesčas, Příplatek za práci SO, NE, bezp. přest.',
+        '- Any lines about překážky / prostoje and výrobní prémie if present.',
+        'Keep original Czech labels and the numeric values (H:MM).',
+      ].join('\n');
 
-    for (const modelName of modelCandidates) {
-      try {
-        const model = genai.getGenerativeModel({
-          model: modelName,
-          generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+      const { usedModel: usedStage1Model, text: transcript } = await pickModelAndRun(genai, modelCandidates, async (modelName) => {
+        return await generateWithModel(genai, modelName, parts, stage1Prompt, 'text/plain');
+      });
+
+      const stage2Sys = [
+        'You are an information-extraction engine.',
+        'Return ONLY valid JSON.',
+        'Never invent missing values: use null and list them in missingFields arrays.',
+      ].join(' ');
+
+      const stage2Prompt = [
+        stage2Sys,
+        'JSON schema example (keys required, values may be null):',
+        JSON.stringify(baseSchema),
+        'Use ONLY this transcript as source-of-truth:',
+        transcript,
+        'User extraction rules:',
+        userPrompt || '(no extra rules)',
+      ].join('\n');
+
+      const modelForStage2 = genai.getGenerativeModel({
+        model: usedStage1Model,
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+      });
+
+      const r2 = await modelForStage2.generateContent([{ text: stage2Prompt }]);
+      const t2 = r2.response.text();
+      const parsed = extractJsonFromText(t2);
+
+      if (!parsed) {
+        jsonResponse(res, 502, {
+          ok: false,
+          runId,
+          mode,
+          model: usedStage1Model,
+          error: 'Model returned non-JSON output',
+          rawSnippet: safeString(t2, 2000),
+          transcriptSnippet: safeString(transcript, 2000),
         });
-
-        const result = await model.generateContent([
-          {
-            inlineData: {
-              mimeType: parts.mimeType,
-              data: parts.base64,
-            },
-          },
-          { text: prompt },
-        ]);
-
-        text = result.response.text();
-        usedModel = modelName;
-        break;
-      } catch (e: any) {
-        lastErr = e;
-        // If the model is not found, try the next candidate.
-        const msg = String(e?.message || '');
-        if (msg.includes('404') || msg.includes('models/') || msg.includes('not found')) {
-          continue;
-        }
-        // For other errors (quota, permissions, etc.) fail fast.
-        throw e;
+        return;
       }
+
+      jsonResponse(res, 200, { ok: true, runId, mode, model: usedStage1Model, result: parsed });
+      return;
     }
 
-    if (!text || !usedModel) {
-      throw lastErr || new Error('No compatible Gemini model found');
-    }
+    // Single-stage flow for DOCUMENT (still ok with JSON extraction fallback).
+    const { usedModel, text } = await pickModelAndRun(genai, modelCandidates, async (modelName) => {
+      return await generateWithModel(genai, modelName, parts, prompt, 'application/json');
+    });
 
     const parsed = extractJsonFromText(text);
     if (!parsed) {
