@@ -7,6 +7,7 @@ import {
   fetchUsers, fetchFactories, fetchHousing, fetchRegistrationLinks, 
   fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups,
   fetchPayrollBatches, fetchPayrollLines, fetchPayrolls,
+  fetchWorkerGeneratedDocuments,
   fetchAppState 
 } from './store/api';
 
@@ -37,6 +38,7 @@ function stripPayrollFromAppState(appState: Record<string, any> | null | undefin
   delete s.payrollHistory;
   delete s.payrollCoefficients;
   delete s.payrollTemplates;
+  delete s.workerGeneratedDocuments;
   return s;
 }
 
@@ -70,6 +72,7 @@ export const StoreProvider: React.FC<{
           fetchPayrollBatches(),
           fetchPayrollLines(),
           fetchPayrolls(),
+          fetchWorkerGeneratedDocuments(),
           fetchAppState(),
         ]);
 
@@ -85,6 +88,7 @@ export const StoreProvider: React.FC<{
           payrollBatchesRes,
           payrollLinesRes,
           payrollsRes,
+          workerGeneratedDocumentsRes,
           appStateRes,
         ] = settled;
 
@@ -102,6 +106,8 @@ export const StoreProvider: React.FC<{
         const payrollLines = mergePayrollLinesWithBatchExtras(payrollLinesRaw, payrollBatches);
         const payrollsRaw = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
         const payrolls = hydratePayrollFromParsedBreakdown(payrollsRaw);
+        const workerGeneratedDocuments =
+          workerGeneratedDocumentsRes.status === 'fulfilled' ? workerGeneratedDocumentsRes.value : [];
         const appStateRaw = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
         const appState = stripPayrollFromAppState(appStateRaw);
 
@@ -118,7 +124,8 @@ export const StoreProvider: React.FC<{
           ...appState,
           payrollBatches,
           payrollLines,
-          payrolls
+          payrolls,
+          workerGeneratedDocuments,
         }));
       } catch (err) {
         console.error('Error initializing store:', err);
@@ -135,7 +142,18 @@ export const StoreProvider: React.FC<{
         // The app remains fully usable via in-memory state (and optional seed fallback).
         if (!currentUser || currentUser.role === 'WORKER') return;
 
-        const { users, factories, housing, registrationLinks, rooms, beds, chatMessages, chatGroups, ...appState } = state;
+        const {
+          users,
+          factories,
+          housing,
+          registrationLinks,
+          rooms,
+          beds,
+          chatMessages,
+          chatGroups,
+          workerGeneratedDocuments: _workerGeneratedDocumentsPersist,
+          ...appState
+        } = state;
         const stateToPersist = stripPayrollFromAppState(appState as Record<string, any>);
         const { error } = await supabase.from('app_state').upsert({ id: 'current', state: stateToPersist });
         if (error) {

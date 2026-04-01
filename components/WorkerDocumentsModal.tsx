@@ -10,6 +10,10 @@ import html2canvas from 'html2canvas';
 import { generateDocumentHtml } from '../utils/documentGenerators';
 import { generatePotvrzeniPrijmyPdf } from '../utils/documentTemplates/potvrzeniPrijmy';
 import { withTimeout } from '../utils/timeout';
+import {
+  buildPdfDataUriFromDocument,
+  resolveWorkerDocumentPreview,
+} from '../utils/workerGeneratedDocumentPreview';
 
 export const WorkerDocumentsModal: React.FC<{
   workerId: string;
@@ -38,76 +42,56 @@ export const WorkerDocumentsModal: React.FC<{
 
   const isTerminated = worker.status === 'INACTIVE' || worker.status === 'TERMINATED' || (worker.leaveDate && new Date(worker.leaveDate) < new Date());
 
-  const handlePreview = (doc: WorkerGeneratedDocument) => {
-    if (doc.previewUrl) {
-      window.open(doc.previewUrl, '_blank');
-    } else if (doc.htmlContent || doc.templateData) {
-      setPreviewDoc(doc);
+  const handlePreview = async (doc: WorkerGeneratedDocument) => {
+    try {
+      const resolved = await resolveWorkerDocumentPreview(doc, {
+        worker,
+        payrolls,
+        generatedBy: currentUser,
+      });
+      if (resolved.kind === 'newTab') {
+        window.open(resolved.url, '_blank');
+        return;
+      }
+      if (resolved.kind === 'pdfDataUrl') {
+        setPreviewDoc({ ...doc, pdfUrl: resolved.dataUrl });
+        setShowHtmlPreview(false);
+        return;
+      }
+      setPreviewDoc(resolved.doc);
       setShowHtmlPreview(true);
-    } else if (doc.pdfUrl) {
-      setPreviewDoc(doc);
-      setShowHtmlPreview(false);
-    } else {
-      alert('Документ ще не готовий до перегляду');
+    } catch (e) {
+      console.error(e);
+      alert('Не вдалося відкрити перегляд документа');
     }
   };
 
   const handleDownload = async (doc: WorkerGeneratedDocument) => {
-    if (doc.pdfUrl) {
+    try {
+      const pdfUrl = await buildPdfDataUriFromDocument(doc, {
+        worker,
+        payrolls,
+        generatedBy: currentUser,
+      });
+      if (!pdfUrl) {
+        alert('Документ ще не готовий для завантаження');
+        return;
+      }
+      const fileName = `${doc.type}_${worker.name?.replace(/\s+/g, '_') || 'worker'}.pdf`;
       const a = document.createElement('a');
-      a.href = doc.pdfUrl;
-      a.download = `${doc.type}_${worker.name?.replace(/\s+/g, '_') || 'worker'}.pdf`;
+      a.href = pdfUrl;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-    } else if (doc.htmlContent) {
-      try {
-        // Create a temporary container for the HTML content
-        const container = document.createElement('div');
-        container.innerHTML = doc.htmlContent;
-        container.style.position = 'absolute';
-        container.style.left = '0';
-        container.style.top = '0';
-        container.style.zIndex = '-9999';
-        container.style.opacity = '0.01';
-        container.style.pointerEvents = 'none';
-        container.style.width = '800px'; // Fixed width for A4 proportion
-        container.style.backgroundColor = 'white';
-        container.style.padding = '40px';
-        document.body.appendChild(container);
-
-        // Render to canvas
-        const canvas = await withTimeout(html2canvas(container, { scale: 2 }), 15000, 'html2canvas timed out');
-        const imgData = canvas.toDataURL('image/jpeg', 1.0);
-        
-        // Create PDF
-        const pdf = new jsPDF('p', 'mm', 'a4');
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-        
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
-        
-        // Cleanup
-        document.body.removeChild(container);
-        
-        const fileName = `${doc.type}_${worker.name?.replace(/\s+/g, '_') || 'worker'}.pdf`;
-        const pdfUrl = pdf.output('datauristring');
-        
-        updateWorkerGeneratedDocument(doc.id, { 
-          pdfUrl, 
-          fileName,
-          storagePath: `documents/${worker.id}/${fileName}`,
-          status: 'DOWNLOADED' 
-        });
-        
-        pdf.save(fileName);
-        alert('PDF успішно згенеровано та завантажено');
-      } catch (err) {
-        console.error('Error generating PDF:', err);
-        alert('Помилка при генерації PDF');
-      }
-    } else {
-      alert('Документ ще не готовий для завантаження');
+      await updateWorkerGeneratedDocument(doc.id, {
+        fileName,
+        storagePath: `documents/${worker.id}/${fileName}`,
+        status: 'DOWNLOADED',
+      });
+    } catch (err) {
+      console.error('Error generating PDF:', err);
+      alert('Помилка при генерації PDF');
     }
   };
 
@@ -349,7 +333,7 @@ export const WorkerDocumentsModal: React.FC<{
                 finalPdfUrl = pdf.output('datauristring');
               }
 
-              const newDoc = addWorkerGeneratedDocument({
+              const saved = await addWorkerGeneratedDocument({
                 workerId: worker.id,
                 type: data.type,
                 title: data.title,
@@ -357,15 +341,18 @@ export const WorkerDocumentsModal: React.FC<{
                 periodYear: data.periodYear,
                 periodFrom: data.periodFrom,
                 periodTo: data.periodTo,
-                generatedBy: currentUser?.id || 'system',
+                generatedBy: currentUser?.id ?? '',
                 status: 'READY',
-                htmlContent: finalHtml,
+                htmlContent: finalHtml || undefined,
                 templateData: finalTemplateData,
-                pdfUrl: finalPdfUrl,
                 fileName,
-                storagePath: `documents/${worker.id}/${fileName}`
+                storagePath: `documents/${worker.id}/${fileName}`,
               });
-              console.log('Saved document:', newDoc);
+              const forPreview: WorkerGeneratedDocument = {
+                ...saved,
+                pdfUrl: finalPdfUrl || undefined,
+              };
+              console.log('Saved document:', saved);
               setShowGenerateModal(false);
               setGenerateType(undefined);
               if (finalHtml) {
@@ -373,7 +360,7 @@ export const WorkerDocumentsModal: React.FC<{
               } else {
                 setShowHtmlPreview(false);
               }
-              setPreviewDoc(newDoc);
+              setPreviewDoc(forPreview);
             } catch (err) {
               console.error('Error generating document:', err);
               throw err;

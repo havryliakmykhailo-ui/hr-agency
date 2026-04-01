@@ -3,6 +3,12 @@ import { StoreState } from './types';
 import { 
   WorkerNote, WorkerGeneratedDocument, WorkerRequest, WorkerDocument, User, AppNotification 
 } from '../../types';
+import { supabase } from '../../src/lib/supabase';
+import {
+  mapWorkerGeneratedDocumentRow,
+  toWorkerGeneratedDocumentInsert,
+  toWorkerGeneratedDocumentUpdatePatch,
+} from '../../utils/workerGeneratedDocumentDb';
 
 export const useWorkerActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
@@ -41,25 +47,58 @@ export const useWorkerActions = (
     setState(prev => ({ ...prev, workerNotes: prev.workerNotes.filter(n => n.id !== id) }));
   }, [setState]);
 
-  const addWorkerGeneratedDocument = useCallback((doc: Omit<WorkerGeneratedDocument, 'id' | 'generatedAt'>) => {
-    const newDoc: WorkerGeneratedDocument = {
-      ...doc,
-      id: crypto.randomUUID(),
-      generatedAt: new Date().toISOString()
-    };
-    setState(prev => ({ ...prev, workerGeneratedDocuments: [newDoc, ...prev.workerGeneratedDocuments] }));
-    return newDoc;
-  }, [setState]);
+  const addWorkerGeneratedDocument = useCallback(
+    async (doc: Omit<WorkerGeneratedDocument, 'id' | 'generatedAt'>): Promise<WorkerGeneratedDocument> => {
+      const insertPayload = toWorkerGeneratedDocumentInsert(doc);
+      const { data: row, error } = await supabase
+        .from('worker_generated_documents')
+        .insert(insertPayload)
+        .select('*')
+        .single();
+      if (error) {
+        const m = error.message || 'Не вдалося зберегти згенерований документ';
+        if (/row-level security|RLS|42501|permission denied/i.test(m)) {
+          throw new Error(`${m}\n\nПеревірте права доступу (RLS) до worker_generated_documents.`);
+        }
+        throw new Error(m);
+      }
+      const mapped = mapWorkerGeneratedDocumentRow(row as Record<string, unknown>);
+      setState((prev) => ({
+        ...prev,
+        workerGeneratedDocuments: [mapped, ...prev.workerGeneratedDocuments.filter((d) => d.id !== mapped.id)],
+      }));
+      return mapped;
+    },
+    [setState]
+  );
 
-  const updateWorkerGeneratedDocument = useCallback((id: string, data: Partial<WorkerGeneratedDocument>) => {
-    setState(prev => ({
+  const updateWorkerGeneratedDocument = useCallback(
+    async (id: string, data: Partial<WorkerGeneratedDocument>) => {
+      const dbPatch = toWorkerGeneratedDocumentUpdatePatch(data);
+      if (Object.keys(dbPatch).length > 0) {
+        const { error } = await supabase.from('worker_generated_documents').update(dbPatch).eq('id', id);
+        if (error) {
+          console.warn('[supabase] worker_generated_documents update:', error.message);
+        }
+      }
+      setState((prev) => ({
+        ...prev,
+        workerGeneratedDocuments: prev.workerGeneratedDocuments.map((d) => (d.id === id ? { ...d, ...data } : d)),
+      }));
+    },
+    [setState]
+  );
+
+  const deleteWorkerGeneratedDocument = useCallback(async (id: string) => {
+    const { error } = await supabase.from('worker_generated_documents').delete().eq('id', id);
+    if (error) {
+      console.warn('[supabase] worker_generated_documents delete:', error.message);
+      throw new Error(error.message || 'Не вдалося видалити документ');
+    }
+    setState((prev) => ({
       ...prev,
-      workerGeneratedDocuments: prev.workerGeneratedDocuments.map(d => d.id === id ? { ...d, ...data } : d)
+      workerGeneratedDocuments: prev.workerGeneratedDocuments.filter((d) => d.id !== id),
     }));
-  }, [setState]);
-
-  const deleteWorkerGeneratedDocument = useCallback((id: string) => {
-    setState(prev => ({ ...prev, workerGeneratedDocuments: prev.workerGeneratedDocuments.filter(d => d.id !== id) }));
   }, [setState]);
 
   const addWorkerRequest = useCallback((req: Omit<WorkerRequest, 'id' | 'status' | 'createdAt'>) => {

@@ -1,7 +1,7 @@
 import { hoursFieldToFloat } from './payrollUtils';
 
 /**
- * Gemini/ручні експорти часто дають різні імена полів. Зводимо до ключів, які читає FinancePage.
+ * Gemini/ручні експорти часто дають різні імена полів. Зводимо до ключів, які читає PayrollContent (фінанси).
  */
 export function coalesceHoursField(rec: Record<string, unknown> | null | undefined, keys: string[]): unknown {
   if (!rec) return undefined;

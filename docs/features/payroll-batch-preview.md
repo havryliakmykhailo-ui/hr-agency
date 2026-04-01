@@ -6,4 +6,4 @@
 - Рядки відсортовані за ім’ям.
 - Якщо на заводі є **активні працівники**, для яких **немає рядка у файлі**, зверху показується жовтий блок **«Немає рядка у файлі»** з переліком імен.
 
-Код: `pages/FinancePage.tsx` — константа `PAYROLL_BATCH_PREVIEW_COLS` та блок `BATCH DETAIL VIEW`.
+Код: `components/finance/payrollBatchPreview.ts` (`PAYROLL_BATCH_PREVIEW_COLS`) та `pages/finance/PayrollContent.tsx` (блок `BATCH DETAIL VIEW`).

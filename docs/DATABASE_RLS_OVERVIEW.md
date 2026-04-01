@@ -1,7 +1,8 @@
 # Структура `public` і RLS (огляд)
 
 **Джерело правди по схемі:** база в Supabase (експорт DDL з Dashboard або `supabase db pull`).  
-**Політики та функції:** описані тут; фактичний стан **production** (`agency-erp`) звіряти через `pg_policies` у SQL Editor.
+**Політики та функції:** описані тут; фактичний стан **production** (`agency-erp`) звіряти через `pg_policies` у SQL Editor.  
+**Таблиці, поля та RPC:** див. [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
 
 ---
 
@@ -75,8 +76,9 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph owner_coord[OWNER або COORDINATOR широкий доступ]
-    T1["app_state, tasks, notes, payroll tables, qna, ai_logs, audit_logs, blacklist, broadcasts, system_requests, shift tables, worker_generated_documents, worker_notes, worker_shift_access, shifts"]
+  subgraph owner_coord[OWNER або COORDINATOR (частина — лише по заводу)]
+    T1["app_state, tasks, notes, qna, ai_logs, audit_logs, blacklist, broadcasts, system_requests, shift tables, worker_notes, worker_shift_access, shifts"]
+    T1b["payroll_batches, payroll_lines, payroll_templates, payroll_coefficients, payroll_files, payroll_history: coord лише якщо coordinator_can_access_factory(…); OWNER — повний доступ"]
   end
   subgraph mixed[Змішана логіка]
     T2["users: can_access_user та окремі INSERT DELETE"]
@@ -100,17 +102,18 @@ flowchart TB
 | **advances** | advances_select, advances_write | owner \| coord \| свій `workerId` |
 | **ai_logs** | ai_logs_owner_coord | ALL: owner \| coord |
 | **app_notifications** | app_notifications_owner_coord | ALL: owner \| coord |
+| **app_notifications** | app_notifications_select_recipient, app_notifications_update_own | SELECT: `userId = auth.uid()` або broadcast `all`; UPDATE: лише свій `userId` |
 | **app_state** | app_state_owner_coord | ALL: owner \| coord |
 | **audit_logs** | audit_logs_owner_coord | ALL: owner \| coord |
 | **beds** | beds_select, beds_write | SELECT: складна (owner/coord/worker/житло); WRITE: owner \| coord |
 | **blacklist** | blacklist_owner_coord | ALL: owner \| coord |
 | **broadcasts** | broadcasts_owner_coord | ALL: owner \| coord |
 | **chat_groups** | chat_groups_select, chat_groups_write | SELECT: owner \| учасник; WRITE: owner \| `createdBy` |
-| **chat_messages** | chat_messages_insert, select, update | INSERT: `senderId = auth.uid()`; read/update: owner, sender, receiver, група |
+| **chat_messages** | chat_messages_insert, select, update | INSERT: `senderId = auth.uid()`; read/update: owner, sender, receiver, група; `chat_messages_update_readby`: USING = WITH CHECK (без `true`) |
 | **factories** | factories_select, insert, update, delete | Див. §1; INSERT `WITH CHECK`: `factories_new_row_allowed` |
 | **housing** | housing_select, housing_write | SELECT: `can_access_housing`; WRITE: owner \| coord і `coordinatorId` |
 | **notes** | notes_owner_coord | ALL: owner \| coord |
-| payroll batches, lines, coefficients, templates, files, history | *_owner_coord | ALL: owner \| coord |
+| payroll batches, lines, coefficients, templates, files, history | *_owner_coord | ALL: **OWNER** повністю; **COORDINATOR** — лише рядки, прив’язані до заводу з `coordinator_can_access_factory` (через `factoryId` або join до `payroll_batches` / `payrolls`) |
 | **payrolls** | payrolls_select, payrolls_write | SELECT: + свій worker; WRITE: owner \| coord |
 | **qna** | qna_owner_coord | ALL: owner \| coord |
 | **registration_links** | select, insert, update, delete | Обмеження по `createdBy`, `role`, `factoryId` |
@@ -122,6 +125,7 @@ flowchart TB
 | **users** | users_select, insert, update, delete | SELECT/UPDATE: `can_access_user`; INSERT: self worker/coord або owner/coord; DELETE: owner/coord + `can_access_user` і не себе |
 | **worker_documents** | worker_documents_select, write | owner \| coord \| свій `workerId` |
 | **worker_generated_documents** | worker_generated_documents_owner_coord | ALL: owner \| coord |
+| **worker_generated_documents** | worker_generated_documents_worker_* | SELECT/INSERT/UPDATE/DELETE: `workerId = auth.uid()` (власні документи) |
 | **worker_notes** | worker_notes_owner_coord | ALL: owner \| coord |
 | **worker_requests** | worker_requests_select, write | owner \| coord \| свій worker |
 | **worker_shift_access** | worker_shift_access_owner_coord | ALL: owner \| coord |

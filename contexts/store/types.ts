@@ -123,7 +123,7 @@ export interface StoreContextType extends StoreState {
   addWorkerNote: (workerId: string, text: string) => Promise<void>;
   updateWorkerNote: (id: string, text: string) => Promise<void>;
   deleteWorkerNote: (id: string) => Promise<void>;
-  addWorkerGeneratedDocument: (doc: Omit<WorkerGeneratedDocument, 'id' | 'createdAt'>) => Promise<void>;
+  addWorkerGeneratedDocument: (doc: Omit<WorkerGeneratedDocument, 'id' | 'generatedAt'>) => Promise<WorkerGeneratedDocument>;
   updateWorkerGeneratedDocument: (id: string, data: Partial<WorkerGeneratedDocument>) => Promise<void>;
   deleteWorkerGeneratedDocument: (id: string) => Promise<void>;
   addWorkerRequest: (req: Omit<WorkerRequest, 'id' | 'createdAt' | 'status'>) => Promise<void>;

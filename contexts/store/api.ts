@@ -1,4 +1,6 @@
 import { supabase } from '../../src/lib/supabase';
+import type { WorkerGeneratedDocument } from '../../types';
+import { mapWorkerGeneratedDocumentRow } from '../../utils/workerGeneratedDocumentDb';
 
 async function safeSelect<T>(table: string, columns = '*') {
   const { data, error } = await supabase.from(table).select(columns);
@@ -62,6 +64,12 @@ export const fetchPayrollLines = async () => {
 export const fetchPayrolls = async () => {
   const res = await safeSelect<any>('payrolls');
   return res.data || [];
+};
+
+export const fetchWorkerGeneratedDocuments = async (): Promise<WorkerGeneratedDocument[]> => {
+  const res = await safeSelect<Record<string, unknown>>('worker_generated_documents');
+  const rows = res.data || [];
+  return rows.map((row) => mapWorkerGeneratedDocumentRow(row as Record<string, unknown>));
 };
 
 export const fetchAppState = async () => {

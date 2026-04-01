@@ -6,9 +6,9 @@
 
 ## Як працює
 
-- `pages/AdminPage.tsx` відкривається з пункту **«Налаштування»** (`CONTROL`) у бічному меню для OWNER/COORDINATOR.
+- `pages/admin/AdminPage.tsx` (реекспорт `pages/AdminPage.tsx`) відкривається з пункту **«Налаштування»** (`CONTROL`) у бічному меню для OWNER/COORDINATOR.
 - Частина дій може змінювати `registrationLinks`, логи `auditLogs`, базу питань `qna`.
 
 ## Файли
 
-- `pages/AdminPage.tsx`
+- `pages/admin/AdminPage.tsx`, модулі: `BlacklistModule`, `AuditModule`, `AITemplatesModule`, `SettingsModule` (реекспорт: `pages/AdminPage.tsx`)

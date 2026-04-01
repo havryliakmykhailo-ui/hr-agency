@@ -44,4 +44,4 @@
 
 - `App.tsx` — умова `registerToken`, `RegistrationScreen`
 - `contexts/store/useUserActions.ts` — `registerWorkerViaLink`, `generateInviteLink` (поля `factoryId` / `housingId` у `registration_links`)
-- `pages/AdminPage.tsx` — модуль «Налаштування Доступів», вибір заводу/житла перед генерацією посилання
+- `pages/admin/SettingsModule.tsx` (через `pages/admin/AdminPage.tsx`, реекспорт `pages/AdminPage.tsx`) — модуль «Налаштування Доступів», вибір заводу/житла перед генерацією посилання

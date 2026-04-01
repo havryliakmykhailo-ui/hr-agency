@@ -33,7 +33,7 @@ Payload (JSON):
 
 - `utils/ocrClient.ts` містить `geminiOcr()` та `fileToDataUrl()`
 - `pages/DocumentsPage.tsx` викликає OCR при завантаженні документу і записує `number/expiryDate/extractedFieldsJson`
-- `pages/FinancePage.tsx` викликає OCR для timesheet-файлу і формує `PayrollBatch` без симуляцій
+- `pages/finance/PayrollContent.tsx` викликає OCR для timesheet-файлу і формує `PayrollBatch` без симуляцій
 
 ### Важливо
 

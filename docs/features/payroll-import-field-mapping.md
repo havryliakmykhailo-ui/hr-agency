@@ -29,7 +29,7 @@
 
 1. **API `gemini-structure`** — у схему JSON для режиму `timesheet` додано поля: `weekendHoursTotal`, `vacationHours`, `sickLeaveHours`, `prumerVydalek`, `premium`, `bonus`, `housingCompensation`, `otherBonuses`, плюс інструкція моделі заповнювати їх з документа.
 
-2. **`FinancePage` (імпорт)** — після відповіді AI/Brembo значення мапляться на `PayrollLine`: зіставлення працівників із рядками файлу **один-до-одного** (`assignParsedRecordsToWorkers` у `utils/nameMatching.ts`) — один спаршений `fullName` не може прийти двом користувачам. Далі: вихідні години суб+нд з `weekendHoursTotal` або `saturdayHours` + `sundayHours`; суми в поля; `bonus` з AI → `PayrollLine.bonuses`.
+2. **`pages/finance/PayrollContent.tsx` (імпорт)** — після відповіді AI/Brembo значення мапляться на `PayrollLine`: зіставлення працівників із рядками файлу **один-до-одного** (`assignParsedRecordsToWorkers` у `utils/nameMatching.ts`) — один спаршений `fullName` не може прийти двом користувачам. Далі: вихідні години суб+нд з `weekendHoursTotal` або `saturdayHours` + `sundayHours`; суми в поля; `bonus` з AI → `PayrollLine.bonuses`.
 
 3. **`applyPayrollBatch`** — у `payrolls` і в локальний стор переносяться `prumerVydalek`, години (ніч, вихідні, свята, понаднорм, відпустка, лікарняні), `premium`, `bonus` (з `bonuses`), `housingCompensation`, `otherBonuses`, `parsedBreakdown`. Раніше в стейт потрапляли лише години/ставка/net — тому картка залишалась з нулями.
 
