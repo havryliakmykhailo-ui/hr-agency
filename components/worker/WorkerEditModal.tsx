@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Factory, Housing } from '../../types';
 import { IconUser, IconFactory, IconHousing, IconPayroll, IconMessage } from '../Icons';
+import { ConfirmationModal } from '../ConfirmationModal';
 
 interface WorkerEditModalProps {
   worker: Partial<User> | null;
@@ -9,6 +10,8 @@ interface WorkerEditModalProps {
   onClose: () => void;
   onSave: (workerId: string | undefined, data: Partial<User>) => Promise<void>;
   isSubmitting: boolean;
+  canDelete?: boolean;
+  onDelete?: (workerId: string) => Promise<void> | void;
 }
 
 export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
@@ -17,7 +20,9 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
   housing,
   onClose,
   onSave,
-  isSubmitting
+  isSubmitting,
+  canDelete,
+  onDelete
 }) => {
   const [editingHousingType, setEditingHousingType] = useState<'FREE' | 'DEDUCTED' | 'COMPENSATED'>('DEDUCTED');
   const [editingFactoryId, setEditingFactoryId] = useState<string>('');
@@ -31,6 +36,7 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
   const [modalIbanError, setModalIbanError] = useState<string>('');
   const [modalPhoneError, setModalPhoneError] = useState<string>('');
   const [modalMessengerError, setModalMessengerError] = useState<string>('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const [editingPhoneCode, setEditingPhoneCode] = useState<string>('+380');
   const [editingViberCode, setEditingViberCode] = useState<string>('+380');
@@ -75,6 +81,13 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
   }, [worker]);
 
   if (!worker) return null;
+
+  const handleConfirmDelete = async () => {
+    if (!worker.id || !onDelete) return;
+    await Promise.resolve(onDelete(worker.id));
+    setConfirmDeleteOpen(false);
+    onClose();
+  };
 
   const handleAutoPull = (factoryId: string, positionName: string, model: 'FACTORY' | 'AGENCY') => {
     const factory = factories.find(f => f.id === factoryId);
@@ -222,6 +235,7 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
   };
 
   return (
+    <>
     <div className="absolute inset-0 z-50 bg-surface-50 dark:bg-surface-950 flex flex-col animate-fade-in-up">
       <div className="h-16 bg-white/80 dark:bg-surface-900/80 backdrop-blur-xl border-b border-surface-200/50 dark:border-surface-800/50 flex items-center justify-between px-4 shrink-0 shadow-sm relative z-10">
         <div className="flex items-center gap-3">
@@ -232,6 +246,15 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
             {worker.id ? 'Редагування працівника' : 'Новий працівник'}
           </h2>
         </div>
+        {canDelete && worker.id && onDelete && (
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="px-4 py-2 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 font-black uppercase tracking-widest text-xs hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors"
+          >
+            Видалити
+          </button>
+        )}
       </div>
       
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col">
@@ -506,5 +529,18 @@ export const WorkerEditModal: React.FC<WorkerEditModalProps> = ({
           </div>
       </form>
     </div>
+    {confirmDeleteOpen && (
+      <ConfirmationModal
+        isOpen={true}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Видалити працівника?"
+        message="Цю дію неможливо скасувати. Профіль працівника буде видалено з додатку."
+        confirmText="Видалити"
+        cancelText="Скасувати"
+        variant="danger"
+      />
+    )}
+    </>
   );
 };

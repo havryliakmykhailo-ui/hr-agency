@@ -129,7 +129,7 @@ export const StoreProvider: React.FC<{
     addWorkerNote, updateWorkerNote, deleteWorkerNote,
     addWorkerGeneratedDocument, updateWorkerGeneratedDocument, deleteWorkerGeneratedDocument,
     addWorkerRequest, updateWorkerRequest,
-    addDocument, updateDocument,
+    addDocument, updateDocument, deleteDocument,
     approveVerification, rejectVerification, submitFixes
   } = useWorkerActions(setState, stateRef, addAuditLog, addNotification, currentUser);
 
@@ -187,6 +187,7 @@ export const StoreProvider: React.FC<{
       approveVerification, rejectVerification, submitFixes,
       addWorkerNote, updateWorkerNote, deleteWorkerNote, addWorkerGeneratedDocument, updateWorkerGeneratedDocument, deleteWorkerGeneratedDocument, addWorkerRequest, updateWorkerRequest, addChatMessage, updateChatMessage, markNotificationsRead, markNotificationRead, addNotification,
       createChatGroup, updateChatGroup, markMessagesAsRead, addDocument, updateDocument,
+      deleteDocument,
       addShiftSchedule, updateShiftSchedule, deleteShiftSchedule, updateWorkerShiftAccess, selectWorkerShift, updateWorkerShiftStatus,
       currentUser
     }}>

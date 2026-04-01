@@ -3,6 +3,7 @@ import { User, WorkerDocument } from '../types';
 import { useStore } from '../contexts/StoreContext';
 import { IconSearch, IconDocument, IconEye, IconX, IconCreditCard } from '../components/Icons';
 import { geminiOcr } from '../utils/ocrClient';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 
 const docTypeLabels: Record<string, string> = {
   'PASSPORT': 'Паспорт',
@@ -69,13 +70,14 @@ const DigitalDocCard: React.FC<{ doc: WorkerDocument, user: User }> = ({ doc, us
 };
 
 const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
-  const { documents, users, factories, addDocument, updateDocument } = useStore();
+  const { documents, users, factories, addDocument, updateDocument, deleteDocument } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState<'PHOTO' | 'DIGITAL'>('DIGITAL');
   
   // Image Viewer State
   const [viewingDoc, setViewingDoc] = useState<WorkerDocument | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [docToDelete, setDocToDelete] = useState<WorkerDocument | null>(null);
 
   // Worker Upload State
   const [showUpload, setShowUpload] = useState(false);
@@ -138,6 +140,19 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
   const handleClose = () => {
     setViewingDoc(null);
     setZoom(1);
+  };
+
+  const confirmDelete = async () => {
+    if (!docToDelete) return;
+    try {
+      await deleteDocument(docToDelete.id);
+      if (viewingDoc?.id === docToDelete.id) {
+        setViewingDoc(null);
+        setZoom(1);
+      }
+    } finally {
+      setDocToDelete(null);
+    }
   };
 
   const handleUploadSubmit = (e: React.FormEvent) => {
@@ -407,6 +422,16 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                   Скачати
                 </button>
+                {user.role === 'OWNER' && (
+                  <button
+                    onClick={() => setDocToDelete(viewingDoc)}
+                    className="flex items-center gap-2 px-4 h-10 bg-red-600 hover:bg-red-500 text-white rounded-xl backdrop-blur-md transition-colors shadow-lg font-bold text-xs uppercase tracking-wider border border-red-400/50"
+                    title="Видалити документ"
+                  >
+                    <IconX className="w-4 h-4" />
+                    Видалити
+                  </button>
+                )}
                 <button 
                   onClick={handleClose}
                   className="w-10 h-10 bg-red-500/80 hover:bg-red-500 text-white rounded-xl flex items-center justify-center backdrop-blur-md transition-colors"
@@ -495,6 +520,19 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
              </form>
           </div>
         </div>
+      )}
+
+      {docToDelete && (
+        <ConfirmationModal
+          isOpen={true}
+          onClose={() => setDocToDelete(null)}
+          onConfirm={confirmDelete}
+          title="Видалити документ?"
+          message="Цю дію неможливо скасувати. Документ буде видалено з додатку."
+          confirmText="Видалити"
+          cancelText="Скасувати"
+          variant="danger"
+        />
       )}
     </>
   );

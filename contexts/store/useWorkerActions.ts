@@ -206,6 +206,15 @@ export const useWorkerActions = (
     }));
   }, [setState, stateRef, addAuditLog, addNotification, currentUser]);
 
+  const deleteDocument = useCallback((id: string) => {
+    const current = stateRef.current;
+    const doc = current.documents.find(d => d.id === id);
+    if (!doc) return;
+    const worker = current.users.find(u => u.id === doc.workerId);
+    addAuditLog('DELETE', 'Документи', `Видалено документ: ${doc.type}\nПрацівник: ${worker?.name || doc.workerId}`);
+    setState(prev => ({ ...prev, documents: prev.documents.filter(d => d.id !== id) }));
+  }, [setState, stateRef, addAuditLog]);
+
   const approveVerification = useCallback((workerId: string) => {
     addAuditLog('STATUS CHANGE', 'Доступи', `Worker Verified\nID: ${workerId}`);
     setState(prev => ({
@@ -243,6 +252,7 @@ export const useWorkerActions = (
     updateWorkerRequest,
     addDocument,
     updateDocument,
+    deleteDocument,
     approveVerification,
     rejectVerification,
     submitFixes

@@ -138,6 +138,7 @@ export interface StoreContextType extends StoreState {
   markMessagesAsRead: (groupId: string, userId: string) => Promise<void>;
   addDocument: (doc: Omit<WorkerDocument, 'id' | 'uploadedAt' | 'status'>) => Promise<void>;
   updateDocument: (id: string, data: Partial<WorkerDocument>) => Promise<void>;
+  deleteDocument: (id: string) => Promise<void>;
 
   // SHIFT METHODS
   addShiftSchedule: (schedule: Omit<ShiftSchedule, 'id' | 'createdAt'>) => void;

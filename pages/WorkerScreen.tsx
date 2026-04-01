@@ -6,13 +6,14 @@ import { WorkerFlipCard } from '../components/worker/WorkerFlipCard';
 import { WorkerMobileApp } from '../components/worker/WorkerMobileApp';
 import { WorkerEditModal } from '../components/worker/WorkerEditModal';
 import { WorkerBlacklistModal } from '../components/worker/WorkerBlacklistModal';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 
 // --- Worker Screen Redesign ---
 
 // --- End Worker Screen Redesign ---
 
 export const WorkerScreen: React.FC<{ user: User, onLogout?: () => void, onNavigate?: (view: string) => void }> = ({ user: initialUser, onLogout, onNavigate }) => {
-  const { users, factories, documents, housing, addBlacklist, updateUser, addUser } = useStore();
+  const { users, factories, documents, housing, addBlacklist, updateUser, addUser, deleteUser } = useStore();
   const user = users.find(u => u.id === initialUser.id) || initialUser;
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -44,6 +45,7 @@ export const WorkerScreen: React.FC<{ user: User, onLogout?: () => void, onNavig
 
   // Unified Add/Edit Modal Logic
   const [modalWorker, setModalWorker] = useState<Partial<User> | null>(null);
+  const [workerToDelete, setWorkerToDelete] = useState<User | null>(null);
 
   const availableFactories = React.useMemo(() => {
     if (user.role === 'COORDINATOR') {
@@ -111,6 +113,16 @@ export const WorkerScreen: React.FC<{ user: User, onLogout?: () => void, onNavig
       setModalWorker(null);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const confirmDeleteWorker = async () => {
+    if (!workerToDelete) return;
+    try {
+      await deleteUser(workerToDelete.id);
+    } finally {
+      setWorkerToDelete(null);
+      setModalWorker(null);
     }
   };
 
@@ -194,6 +206,24 @@ export const WorkerScreen: React.FC<{ user: User, onLogout?: () => void, onNavig
           onClose={() => setModalWorker(null)}
           onSave={handleSaveWorker}
           isSubmitting={isSubmitting}
+          canDelete={user.role === 'OWNER' && !!modalWorker.id}
+          onDelete={async (id) => {
+            const w = users.find(u => u.id === id) || null;
+            if (w) setWorkerToDelete(w);
+          }}
+        />
+      )}
+
+      {workerToDelete && (
+        <ConfirmationModal
+          isOpen={true}
+          onClose={() => setWorkerToDelete(null)}
+          onConfirm={confirmDeleteWorker}
+          title="Видалити працівника?"
+          message="Цю дію неможливо скасувати. Профіль працівника буде видалено з додатку."
+          confirmText="Видалити"
+          cancelText="Скасувати"
+          variant="danger"
         />
       )}
     </>
