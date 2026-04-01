@@ -20,13 +20,23 @@ export type BremboEmployee = {
 function pickTimeLine(block: string, re: RegExp): string | null {
   const m = re.exec(block);
   if (!m) return null;
-  const v = (m[1] || '').trim();
-  return /^\d+:\d{2}$/.test(v) ? v : null;
+  // Some regexes include helper capturing groups; pick the last captured group that looks like HH:MM.
+  for (let i = m.length - 1; i >= 1; i--) {
+    const v = String(m[i] || '').trim();
+    if (/^\d+:\d{2}$/.test(v)) return v;
+  }
+  return null;
 }
 
 function pickTextLine(block: string, re: RegExp): string | null {
   const m = re.exec(block);
-  return m ? String(m[1] || '').trim() : null;
+  if (!m) return null;
+  // Prefer the last non-empty captured group (support regexes with helper groups).
+  for (let i = m.length - 1; i >= 1; i--) {
+    const v = String(m[i] || '').trim();
+    if (v) return v;
+  }
+  return null;
 }
 
 export function parseBremboTimesheetText(sourceText: string): { employees: BremboEmployee[]; parsedCount: number } {
