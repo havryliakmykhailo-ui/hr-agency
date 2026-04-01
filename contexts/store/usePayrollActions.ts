@@ -238,12 +238,6 @@ export const usePayrollActions = (
       vyrobniPremie: (l as any).vyrobniPremie ?? null,
       vyrobniPremieEligible: (l as any).vyrobniPremieEligible ?? null,
       missingFields: (l as any).missingFields ?? null,
-      prumerVydalek: (l as any).prumerVydalek ?? null,
-      vacationHours: (l as any).vacationHours ?? null,
-      sickLeaveHours: (l as any).sickLeaveHours ?? null,
-      premium: (l as any).premium ?? null,
-      housingCompensation: (l as any).housingCompensation ?? null,
-      otherBonuses: (l as any).otherBonuses ?? null,
     }));
 
     const { data: insertedLines, error: lErr } = await supabase
