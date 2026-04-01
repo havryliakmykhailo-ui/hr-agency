@@ -16,7 +16,7 @@ import { calculatePayroll as calculatePayrollUtil, hoursFieldToFloat } from '../
 import { generatePayrollPDF } from '../utils/pdfUtils';
 import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
-import { parseBremboTimesheetText } from '../utils/bremboTimesheetParser';
+import { parseBremboTimesheetText, resolveVacationHoursString, sliceWorkerTimesheetChunk } from '../utils/bremboTimesheetParser';
 import { matchByNameFuzzy } from '../utils/nameMatching';
 import {
   vacationHoursFromRecord,
@@ -1071,6 +1071,83 @@ function formatPayrollImportError(err: unknown): string {
   return raw;
 }
 
+function payrollLineStatusUa(s?: string): string {
+  if (s === 'MATCHED') return 'Звірено';
+  if (s === 'UNMATCHED') return 'Не звірено';
+  if (s === 'CONFIRMED') return 'Підтв.';
+  return s || '—';
+}
+
+function fmtPreviewHours(v: number | undefined | null): string {
+  if (v == null || Number.isNaN(v)) return '—';
+  return Number(v.toFixed(2)).toLocaleString('uk-UA', { maximumFractionDigits: 2 });
+}
+
+function fmtPreviewMoney(v: number | undefined | null): string {
+  if (v == null || Number.isNaN(v)) return '—';
+  return Math.round(v).toLocaleString('uk-UA');
+}
+
+function fmtPreviewConfidence(v: number | undefined | null): string {
+  if (v == null || Number.isNaN(v)) return '—';
+  if (v > 0 && v <= 1) return `${Math.round(v * 100)}%`;
+  return `${Math.round(v)}%`;
+}
+
+function fmtPreviewBool(v: boolean | undefined | null): string {
+  if (v === true) return 'так';
+  if (v === false) return 'ні';
+  return '—';
+}
+
+function fmtPreviewObstacles(o: unknown): string {
+  if (o == null) return '—';
+  try {
+    const s = typeof o === 'string' ? o : JSON.stringify(o);
+    return s.length > 120 ? `${s.slice(0, 117)}…` : s;
+  } catch {
+    return '—';
+  }
+}
+
+/** Колонки попереднього перегляду чернетки відомості — усі спаршені поля по рядку */
+const PAYROLL_BATCH_PREVIEW_COLS: { label: string; get: (l: PayrollLine) => string }[] = [
+  { label: 'Ім’я у файлі', get: (l) => l.workerName?.trim() || '—' },
+  { label: 'Статус звірки', get: (l) => payrollLineStatusUa(l.status) },
+  { label: 'Звірка %', get: (l) => fmtPreviewConfidence(l.matchedConfidence) },
+  { label: 'Год. загал', get: (l) => fmtPreviewHours(l.hours) },
+  { label: 'Базові год.', get: (l) => fmtPreviewHours(l.baseHours) },
+  { label: 'Доволенá', get: (l) => fmtPreviewHours(l.vacationHours) },
+  { label: 'Nemoc', get: (l) => fmtPreviewHours(l.sickLeaveHours) },
+  { label: 'Odpolední 14–22', get: (l) => fmtPreviewHours(l.odpoledniHours_14_22) },
+  { label: 'Нічні', get: (l) => fmtPreviewHours(l.nightHours) },
+  { label: 'Вихідні', get: (l) => fmtPreviewHours(l.weekendHours) },
+  { label: 'Свята', get: (l) => fmtPreviewHours(l.holidayHours) },
+  { label: 'Понадчас', get: (l) => fmtPreviewHours(l.overtimeHours) },
+  { label: 'Понадчас вих.', get: (l) => fmtPreviewHours(l.overtimeWeekendHours) },
+  { label: 'Безп. перерва', get: (l) => fmtPreviewHours(l.safetyBreakHours) },
+  { label: 'Відпочинок', get: (l) => fmtPreviewHours(l.restBreakHours) },
+  { label: 'Ставка', get: (l) => fmtPreviewMoney(l.rate) },
+  { label: 'Prům. výdělek', get: (l) => fmtPreviewMoney(l.prumerVydalek) },
+  { label: 'Брутто', get: (l) => fmtPreviewMoney(l.gross) },
+  { label: 'Prem. výrobní', get: (l) => fmtPreviewMoney(l.vyrobniPremie) },
+  { label: 'Výrobní prem. OK', get: (l) => fmtPreviewBool(l.vyrobniPremieEligible) },
+  { label: 'Premie', get: (l) => fmtPreviewMoney(l.premium) },
+  { label: 'Jiné příplatky', get: (l) => fmtPreviewMoney(l.otherBonuses) },
+  { label: 'Nepřetrž. provoz', get: (l) => fmtPreviewMoney(l.nepetrzityProvozBonusCzk) },
+  { label: 'Компенс. житла', get: (l) => fmtPreviewMoney(l.housingCompensation) },
+  { label: 'Бонуси', get: (l) => fmtPreviewMoney(l.bonuses) },
+  { label: 'Утримання', get: (l) => fmtPreviewMoney(l.deductions) },
+  { label: 'Аванси (файл)', get: (l) => fmtPreviewMoney(l.detectedAdvancesTotal) },
+  { label: 'До виплати (net)', get: (l) => fmtPreviewMoney(l.net) },
+  { label: 'Примітки', get: (l) => (l.notes?.trim() ? l.notes.slice(0, 200) + (l.notes.length > 200 ? '…' : '') : '—') },
+  {
+    label: 'Не знайдено',
+    get: (l) => (l.missingFields?.length ? l.missingFields.join(', ') : '—'),
+  },
+  { label: 'Перешкоди (JSON)', get: (l) => fmtPreviewObstacles(l.obstaclesJson) },
+];
+
 const QRImage: React.FC<{ text: string; className?: string }> = ({ text, className }) => {
   const [url, setUrl] = useState<string>('');
   useEffect(() => {
@@ -1097,6 +1174,15 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
   const [uploadMonth, setUploadMonth] = useState(new Date().toISOString().slice(0, 7));
   const [isUploading, setIsUploading] = useState(false);
   const [batchToApply, setBatchToApply] = useState<string | null>(null);
+  /** Після парсингу — прев’ю без запису в БД; запис після кнопки «Зберегти в БД». */
+  const [pendingImportDraft, setPendingImportDraft] = useState<{
+    factoryId: string;
+    month: string;
+    fileName: string;
+    factoryName: string;
+    lines: Omit<PayrollLine, 'id' | 'batchId'>[];
+  } | null>(null);
+  const [isConfirmingImport, setIsConfirmingImport] = useState(false);
 
   // Filter Logic for Payrolls
   const visiblePayrolls = payrolls.filter(p => p.status !== 'FORECAST');
@@ -1149,6 +1235,44 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
       setUploadFactory('');
     }
   }, [showUploadModal, uploadFactory, factoriesForUpload]);
+
+  const handleCancelPendingImport = () => {
+    if (isConfirmingImport) return;
+    setPendingImportDraft(null);
+  };
+
+  const handleConfirmPendingImport = async () => {
+    if (!pendingImportDraft) return;
+    setIsConfirmingImport(true);
+    try {
+      const now = new Date();
+      const batchId = await addPayrollBatch(
+        {
+          factoryId: pendingImportDraft.factoryId,
+          month: pendingImportDraft.month,
+          fileUrl: '#',
+          uploadedBy: user.id,
+          parsedJson: {
+            importFlow: 'parse-confirm-save',
+            importConfirmedAt: now.toISOString(),
+            importDateLocal: now.toISOString().slice(0, 10),
+            sourceFileName: pendingImportDraft.fileName,
+          },
+        },
+        pendingImportDraft.lines
+      );
+      setPendingImportDraft(null);
+      setViewMode('BATCHES');
+      setSelectedBatchId(batchId);
+      toast.success('Відомість збережена в БД (дата запису — сьогодні)');
+    } catch (err) {
+      console.error('Payroll import save failed:', err);
+      const msg = formatPayrollImportError(err);
+      alert(`Не вдалося зберегти відомість у БД.\n\n${msg}`);
+    } finally {
+      setIsConfirmingImport(false);
+    }
+  };
 
   const handleUploadSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1207,7 +1331,9 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           !!tDetect &&
           /pracovni list zamestnance/i.test(tDetect) &&
           /celkova odpracovana doba/i.test(tDetect) &&
-          /priplatek (odpoledni|noc)/i.test(tDetect);
+          (/priplatek (odpoledni|noc)/i.test(tDetect) ||
+            /cerp.*dovolen|dovolen.*cerp/i.test(tDetect) ||
+            (/\b210\b/.test(tDetect) && /hodinova mzda/i.test(tDetect)));
 
         if (isBremboTimesheet) {
           const local = parseBremboTimesheetText(parsedFile.text);
@@ -1300,7 +1426,14 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           const overtimeWeekendHours = hoursFieldToFloat(rec?.overtimeWeekendHours) || 0;
           const safetyBreakHours = safetyBreakHoursFromRecord(recObj);
           const restBreakHours = restBreakHoursFromRecord(recObj);
-          const vacationHours = vacationHoursFromRecord(recObj);
+          let vacationHours = vacationHoursFromRecord(recObj);
+          if ((!vacationHours || vacationHours === 0) && typeof parsedFile.text === 'string' && parsedFile.text.length > 0) {
+            const workerChunk = sliceWorkerTimesheetChunk(parsedFile.text, w.name);
+            if (workerChunk) {
+              const vs = resolveVacationHoursString(workerChunk);
+              if (vs) vacationHours = hoursFieldToFloat(vs);
+            }
+          }
           const sickLeaveHours = hoursFieldToFloat(rec?.sickLeaveHours) || 0;
           const prumerVydalek = toNum(rec?.prumerVydalek);
           const premium = toNum(rec?.premium);
@@ -1358,16 +1491,19 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           };
         });
 
-        await addPayrollBatch(
-          { factoryId: uploadFactory, month: uploadMonth, fileUrl: '#', uploadedBy: user.id },
-          newLines
-        );
+        const factoryName = factories.find((f) => f.id === uploadFactory)?.name || '';
+        setPendingImportDraft({
+          factoryId: uploadFactory,
+          month: uploadMonth,
+          fileName: uploadFile.name,
+          factoryName,
+          lines: newLines,
+        });
 
         setIsUploading(false);
         setShowUploadModal(false);
         setUploadFile(null);
         setUploadFactory('');
-        setViewMode('BATCHES');
       } catch (err) {
         console.error('Payroll import parse failed:', err);
         setIsUploading(false);
@@ -1433,8 +1569,11 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             )}
             {user.role !== 'WORKER' && (
             <button 
+                type="button"
+                disabled={!!pendingImportDraft}
+                title={pendingImportDraft ? 'Спочатку підтвердіть або скасуйте поточний імпорт' : undefined}
                 onClick={() => setShowUploadModal(true)} 
-                className="bg-brand-600 hover:bg-brand-700 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg flex items-center gap-2 w-full sm:w-auto justify-center whitespace-nowrap"
+                className="bg-brand-600 hover:bg-brand-700 disabled:opacity-45 disabled:pointer-events-none text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg flex items-center gap-2 w-full sm:w-auto justify-center whitespace-nowrap"
             >
                 <IconUpload /> Завантажити
             </button>
@@ -1489,48 +1628,84 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
 
           if (!batch) return null;
 
+          const sortedLines = [...lines].sort((a, b) => {
+            const na = users.find(u => u.id === a.workerId)?.name || a.workerName || '';
+            const nb = users.find(u => u.id === b.workerId)?.name || b.workerName || '';
+            return na.localeCompare(nb, 'uk');
+          });
+          const lineWorkerIds = new Set(lines.map(l => l.workerId));
+          const workersMissingFromFile =
+            batch.factoryId != null
+              ? users.filter(
+                  u =>
+                    u.role === 'WORKER' &&
+                    u.factoryId === batch.factoryId &&
+                    u.status !== 'TERMINATED' &&
+                    u.status !== 'BLOCKED' &&
+                    !lineWorkerIds.has(u.id)
+                )
+              : [];
+
           return (
               <div className="premium-card overflow-hidden">
-                  <div className="p-6 border-b border-surface-100 dark:border-surface-800 flex justify-between items-center bg-surface-50/50 dark:bg-surface-950/50">
-                      <div className="flex items-center gap-4">
-                          <button onClick={() => setSelectedBatchId(null)} className="p-2 hover:bg-surface-200 dark:hover:bg-surface-800 rounded-xl transition-colors">
+                  <div className="p-6 border-b border-surface-100 dark:border-surface-800 flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center bg-surface-50/50 dark:bg-surface-950/50">
+                      <div className="flex items-center gap-4 min-w-0">
+                          <button onClick={() => setSelectedBatchId(null)} className="p-2 hover:bg-surface-200 dark:hover:bg-surface-800 rounded-xl transition-colors shrink-0">
                               <IconX className="w-5 h-5" />
                           </button>
-                          <div>
-                              <h3 className="font-black text-lg text-surface-900 dark:text-white uppercase tracking-widest">{factory?.name} - {batch.month}</h3>
-                              <p className="text-xs font-bold text-surface-500">Деталі відомості • {lines.length} записів</p>
+                          <div className="min-w-0">
+                              <h3 className="font-black text-lg text-surface-900 dark:text-white uppercase tracking-widest truncate">{factory?.name} - {batch.month}</h3>
+                              <p className="text-xs font-bold text-surface-500">Усі спаршені поля по кожному рядку • {lines.length} записів</p>
                           </div>
                       </div>
                       {batch.status === 'DRAFT' && (
                           <button 
                               onClick={() => handleApplyBatch(batch.id)}
-                              className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-black uppercase tracking-widest text-xs shadow-lg transition-all active:scale-95 flex items-center gap-2"
+                              className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-black uppercase tracking-widest text-xs shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 shrink-0"
                           >
                               <IconCheck /> Застосувати (Apply)
                           </button>
                       )}
                   </div>
-                  <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                          <thead>
-                              <tr className="bg-surface-50 dark:bg-surface-800/50 text-xs uppercase tracking-widest text-surface-500 border-b border-surface-200 dark:border-surface-800">
-                                  <th className="p-4 font-black">Працівник</th>
-                                  <th className="p-4 font-black text-right">Години</th>
-                                  <th className="p-4 font-black text-right">Ставка</th>
-                                  <th className="p-4 font-black text-right">Аванси (Знайдено)</th>
-                                  <th className="p-4 font-black text-right">До виплати (Net)</th>
+                  {workersMissingFromFile.length > 0 && (
+                    <div className="px-6 py-3 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200/80 dark:border-amber-900/50 text-sm font-semibold text-amber-900 dark:text-amber-200/95">
+                      <span className="font-black uppercase tracking-wide text-xs text-amber-800 dark:text-amber-300 mr-2">Немає рядка у файлі:</span>
+                      {workersMissingFromFile.map(w => w.name).join(', ')}
+                    </div>
+                  )}
+                  <div className="overflow-x-auto max-h-[min(70vh,1200px)] overflow-y-auto">
+                      <table className="w-full text-left border-collapse min-w-[1400px]">
+                          <thead className="sticky top-0 z-20">
+                              <tr className="bg-surface-100 dark:bg-surface-800/90 text-[10px] uppercase tracking-wider text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-800 shadow-sm">
+                                  <th className="p-2 pl-3 font-black sticky left-0 z-30 bg-surface-100 dark:bg-surface-800/95 border-r border-surface-200 dark:border-surface-700 min-w-[140px] max-w-[200px]">Працівник</th>
+                                  {PAYROLL_BATCH_PREVIEW_COLS.map((col) => (
+                                    <th
+                                      key={col.label}
+                                      className="p-2 font-black text-right whitespace-nowrap max-w-[120px]"
+                                      title={col.label}
+                                    >
+                                      {col.label}
+                                    </th>
+                                  ))}
                               </tr>
                           </thead>
-                          <tbody className="divide-y divide-surface-100 dark:divide-surface-800">
-                              {lines.map(line => {
+                          <tbody className="divide-y divide-surface-100 dark:divide-surface-800 text-xs">
+                              {sortedLines.map(line => {
                                   const worker = users.find(u => u.id === line.workerId);
                                   return (
-                                      <tr key={line.id} className="hover:bg-surface-50 dark:hover:bg-surface-800/30 transition-colors">
-                                          <td className="p-4 font-bold text-surface-900 dark:text-white">{worker?.name || 'Unknown'}</td>
-                                          <td className="p-4 text-right font-mono text-surface-600 dark:text-surface-300">{line.hours}</td>
-                                          <td className="p-4 text-right font-mono text-surface-600 dark:text-surface-300">{line.rate}</td>
-                                          <td className="p-4 text-right font-mono text-amber-600">{line.detectedAdvancesTotal}</td>
-                                          <td className="p-4 text-right font-black text-emerald-600 dark:text-emerald-400">{line.net.toLocaleString()}</td>
+                                      <tr key={line.id} className="group hover:bg-surface-50 dark:hover:bg-surface-800/30 transition-colors">
+                                          <td className="p-2 pl-3 font-bold text-surface-900 dark:text-white sticky left-0 z-10 bg-white dark:bg-surface-900 group-hover:bg-surface-50 dark:group-hover:bg-surface-800/30 border-r border-surface-100 dark:border-surface-800 min-w-[140px] max-w-[200px] align-top">
+                                            <span className="break-words">{worker?.name || line.workerName || '—'}</span>
+                                          </td>
+                                          {PAYROLL_BATCH_PREVIEW_COLS.map((col) => (
+                                            <td
+                                              key={col.label}
+                                              className="p-2 text-right font-mono text-[11px] text-surface-600 dark:text-surface-300 align-top break-words whitespace-normal max-w-[min(160px,22vw)]"
+                                              title={col.get(line)}
+                                            >
+                                              {col.get(line)}
+                                            </td>
+                                          ))}
                                       </tr>
                                   );
                               })}
@@ -1667,6 +1842,138 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         )
       })()}
 
+      {/* Підтвердження після парсингу — запис у БД лише тут (дата = сьогодні) */}
+      {pendingImportDraft && (() => {
+        const pd = pendingImportDraft;
+        const sortedPreview = [...pd.lines].sort((a, b) => {
+          const na = users.find((u) => u.id === a.workerId)?.name || '';
+          const nb = users.find((u) => u.id === b.workerId)?.name || '';
+          return na.localeCompare(nb, 'uk');
+        });
+        const lineWorkerIds = new Set(pd.lines.map((l) => l.workerId));
+        const workersMissingFromFile =
+          pd.factoryId != null
+            ? users.filter(
+                (u) =>
+                  u.role === 'WORKER' &&
+                  u.factoryId === pd.factoryId &&
+                  u.status !== 'TERMINATED' &&
+                  u.status !== 'BLOCKED' &&
+                  !lineWorkerIds.has(u.id)
+              )
+            : [];
+        const todayLabel = new Date().toLocaleDateString('uk-UA', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        });
+        return (
+          <div
+            className="fixed inset-0 z-[125] flex items-center justify-center bg-surface-900/70 backdrop-blur-sm p-3 sm:p-4"
+            onClick={() => !isConfirmingImport && handleCancelPendingImport()}
+          >
+            <div
+              className="premium-card w-full max-w-[min(96vw,1800px)] max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-fade-in-up"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-4 sm:p-6 border-b border-surface-100 dark:border-surface-800 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start bg-surface-50/50 dark:bg-surface-950/50 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="font-black text-base sm:text-lg text-surface-900 dark:text-white uppercase tracking-widest">
+                    Підтвердження імпорту
+                  </h3>
+                  <p className="text-xs font-bold text-surface-500 mt-1">
+                    {pd.factoryName} · місяць {pd.month} · файл: {pd.fileName}
+                  </p>
+                  <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-2">
+                    Дата збереження в БД: <span className="font-black">{todayLabel}</span> (кожен рядок — окремо за працівником)
+                  </p>
+                  <p className="text-xs text-surface-500 mt-2 leading-relaxed max-w-3xl">
+                    Спочатку PDF розібрано за промптом заводу (що витягувати і де шукати). Перевірте таблицю нижче. Поки ви не натиснете «Зберегти в БД», дані в базу не потрапляють.
+                  </p>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isConfirmingImport}
+                    onClick={handleCancelPendingImport}
+                    className="px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest bg-surface-200 dark:bg-surface-800 text-surface-700 dark:text-surface-200 hover:opacity-90 disabled:opacity-50"
+                  >
+                    Скасувати
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isConfirmingImport}
+                    onClick={handleConfirmPendingImport}
+                    className="px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {isConfirmingImport ? (
+                      <>
+                        <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                        Збереження…
+                      </>
+                    ) : (
+                      <>
+                        <IconCheck /> Зберегти в БД
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              {workersMissingFromFile.length > 0 && (
+                <div className="px-4 sm:px-6 py-2 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200/80 dark:border-amber-900/50 text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200/95">
+                  <span className="font-black uppercase tracking-wide text-[10px] text-amber-800 dark:text-amber-300 mr-2">
+                    Немає рядка у файлі:
+                  </span>
+                  {workersMissingFromFile.map((w) => w.name).join(', ')}
+                </div>
+              )}
+              <div className="overflow-x-auto overflow-y-auto max-h-[min(65vh,900px)] flex-1">
+                <table className="w-full text-left border-collapse min-w-[1400px]">
+                  <thead className="sticky top-0 z-20">
+                    <tr className="bg-surface-100 dark:bg-surface-800/90 text-[10px] uppercase tracking-wider text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-800 shadow-sm">
+                      <th className="p-2 pl-3 font-black sticky left-0 z-30 bg-surface-100 dark:bg-surface-800/95 border-r border-surface-200 dark:border-surface-700 min-w-[140px] max-w-[200px]">
+                        Працівник
+                      </th>
+                      {PAYROLL_BATCH_PREVIEW_COLS.map((col) => (
+                        <th
+                          key={col.label}
+                          className="p-2 font-black text-right whitespace-nowrap max-w-[120px]"
+                          title={col.label}
+                        >
+                          {col.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-100 dark:divide-surface-800 text-xs">
+                    {sortedPreview.map((line) => {
+                      const worker = users.find((u) => u.id === line.workerId);
+                      const row = { ...line, id: 'preview', batchId: 'preview' } as PayrollLine;
+                      return (
+                        <tr key={line.workerId} className="group hover:bg-surface-50 dark:hover:bg-surface-800/30 transition-colors">
+                          <td className="p-2 pl-3 font-bold text-surface-900 dark:text-white sticky left-0 z-10 bg-white dark:bg-surface-900 group-hover:bg-surface-50 dark:group-hover:bg-surface-800/30 border-r border-surface-100 dark:border-surface-800 min-w-[140px] max-w-[200px] align-top">
+                            <span className="break-words">{worker?.name || '—'}</span>
+                          </td>
+                          {PAYROLL_BATCH_PREVIEW_COLS.map((col) => (
+                            <td
+                              key={col.label}
+                              className="p-2 text-right font-mono text-[11px] text-surface-600 dark:text-surface-300 align-top break-words whitespace-normal max-w-[min(160px,22vw)]"
+                              title={col.get(row)}
+                            >
+                              {col.get(row)}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Upload Modal */}
       {showUploadModal && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-surface-900/60 backdrop-blur-sm p-4" onClick={() => !isUploading && setShowUploadModal(false)}>
@@ -1680,7 +1987,9 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                {isUploading ? (
                   <div className="py-12 flex flex-col items-center justify-center">
                     <div className="w-12 h-12 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin mb-4"></div>
-                    <p className="font-bold text-surface-700 dark:text-surface-300">Парсинг файлу та розрахунок ЗП...</p>
+                    <p className="font-bold text-surface-700 dark:text-surface-300 text-center px-2">
+                      Парсинг PDF і ШІ за промптом заводу… далі відкриється підтвердження (БД — лише після вашого ОК)
+                    </p>
                   </div>
                ) : (
                  <>

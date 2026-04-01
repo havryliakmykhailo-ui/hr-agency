@@ -174,7 +174,10 @@ export const usePayrollActions = (
     setState(prev => ({ ...prev, advanceSettings: settings }));
   }, [setState, addAuditLog]);
 
-  const addPayrollBatch = useCallback(async (batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => {
+  const addPayrollBatch = useCallback(async (
+    batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>,
+    lines: Omit<PayrollLine, 'id' | 'batchId'>[]
+  ): Promise<string> => {
     const roleUploaded = currentUser?.role || undefined;
     const lineExtrasByWorkerId: Record<string, Record<string, unknown>> = {};
     (lines || []).forEach((l) => {
@@ -258,10 +261,17 @@ export const usePayrollActions = (
         overtimeHours: raw.overtimeHours ?? null,
         overtimeWeekendHours: raw.overtimeWeekendHours ?? null,
         safetyBreakHours: raw.safetyBreakHours ?? null,
+        restBreakHours: raw.restBreakHours ?? null,
         obstaclesJson,
         vyrobniPremie: raw.vyrobniPremie ?? null,
         vyrobniPremieEligible,
         missingFields,
+        prumerVydalek: raw.prumerVydalek ?? null,
+        vacationHours: raw.vacationHours ?? null,
+        sickLeaveHours: raw.sickLeaveHours ?? null,
+        premium: raw.premium ?? null,
+        housingCompensation: raw.housingCompensation ?? null,
+        otherBonuses: raw.otherBonuses ?? null,
       };
     });
 
@@ -301,6 +311,7 @@ export const usePayrollActions = (
       payrollBatches: [insertedBatch as any, ...prev.payrollBatches],
       payrollLines: [...prev.payrollLines, ...mergedLines]
     }));
+    return batchId;
   }, [setState, addAuditLog, currentUser]);
 
   const updatePayrollBatch = useCallback((id: string, data: Partial<PayrollBatch>) => {

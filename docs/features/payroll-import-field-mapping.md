@@ -12,8 +12,8 @@
 
 ### `payroll_lines` — колонки в БД покривають `INSERT`
 
-У коді в таблицю потрапляють лише:  
-`batchId`, `workerId`, `workerName`, `gross`, `net`, `hours`, `rate`, `bonuses`, `deductions`, `detectedAdvancesTotal`, `matchedConfidence`, `status`, `notes`, `baseHours`, `odpoledniHours_14_22`, `nightHours`, `weekendHours`, `holidayHours`, `overtimeHours`, `overtimeWeekendHours`, `safetyBreakHours`, `obstaclesJson`, `vyrobniPremie`, `vyrobniPremieEligible`, `missingFields` — **усі наявні в схемі**.
+У коді в `payroll_lines` при імпорті також передаються `vacationHours`, `sickLeaveHours`, `premium`, `prumerVydalek`, `restBreakHours`, `housingCompensation`, `otherBonuses` (потрібні колонки в БД — див. `docs/sql/alter_payroll_lines_import_columns.sql`). Базовий набір:  
+`batchId`, `workerId`, `workerName`, `gross`, `net`, `hours`, `rate`, `bonuses`, `deductions`, `detectedAdvancesTotal`, `matchedConfidence`, `status`, `notes`, `baseHours`, `odpoledniHours_14_22`, `nightHours`, `weekendHours`, `holidayHours`, `overtimeHours`, `overtimeWeekendHours`, `safetyBreakHours`, `obstaclesJson`, `vyrobniPremie`, `vyrobniPremieEligible`, `missingFields`.
 
 Поля на кшталт `prumerVydalek`, `vacationHours`, `restBreakHours`, `housingCompensation` тощо **не дублюються колонками** в `payroll_lines`; вони лежать у **`payroll_batches.parsedJson.lineExtrasByWorkerId`** і після `SELECT` зливаються в пам’яті.
 
@@ -45,4 +45,4 @@
 
 Модель отримує JSON-схему та підказки: `Čerpání dovolené` → `vacationHours`, `Přestávka na odpočinek` → `restBreakHours`, odpolední 14–22 → `odpoledniHours_14_22`, noc → `nightHours`, bezpečnostní přestávka в pauze → `safetyBreakHours`, SO+NE → `weekendHoursTotal` або `saturdayHours`+`sundayHours`, Bonus za nepřetržitý provoz (CZK) → `nepetrzityProvozBonusCzk`. Години можуть бути як `H:MM`, так і десятковим числом (`hoursFieldToFloat` у `utils/payrollUtils.ts`).
 
-Якщо Gemini повертає альтернативні імена полів (`dovolenaHodiny`, `cerpaniDovolena` тощо), **`utils/payrollImportNormalize.ts`** зводить їх до канонічних значень. Для формату Brembo PDF додано regex-витяг `vacationHours` / `restBreakHours` у `utils/bremboTimesheetParser.ts`.
+Якщо Gemini повертає альтернативні імена полів (`dovolenaHodiny`, `cerpaniDovolena`, `cerpaniDovolene` тощо), **`utils/payrollImportNormalize.ts`** зводить їх до канонічних значень. Для формату Brembo / «Pracovní list» у таблиці **Učet / Mzdové složky / Hod / Směny** рядок **210 — Čerpání dovolené** (колонка Hod/Měna, напр. `15:00`) мапиться на **`vacationHours`** (колонка «Доволенá» у перегляді відомості); парсер у **`utils/bremboTimesheetParser.ts`** (`pickVacationFromMzdoveTable`, regex за účet 210) враховує також зламаний порядок колонок у тексті PDF.

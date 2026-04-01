@@ -23,9 +23,13 @@ export function vacationHoursFromRecord(rec: Record<string, unknown> | null | un
     'dovolenáHodiny',
     'dovolena_hodiny',
     'cerpaniDovolena',
+    'cerpaniDovolene',
+    'cerpaniDovoleneHodiny',
     'čerpáníDovolené',
+    'čerpáníDovolenéHodiny',
     'cerpani_dovolena',
     'cerpani_dovolene',
+    'hodMenaCerpaniDovolene',
     'dovolena',
   ]);
   if (v === undefined) {

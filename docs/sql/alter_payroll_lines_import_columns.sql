@@ -7,4 +7,5 @@ ALTER TABLE public.payroll_lines
   ADD COLUMN IF NOT EXISTS "sickLeaveHours" double precision,
   ADD COLUMN IF NOT EXISTS "premium" double precision,
   ADD COLUMN IF NOT EXISTS "housingCompensation" double precision,
-  ADD COLUMN IF NOT EXISTS "otherBonuses" double precision;
+  ADD COLUMN IF NOT EXISTS "otherBonuses" double precision,
+  ADD COLUMN IF NOT EXISTS "restBreakHours" double precision;
