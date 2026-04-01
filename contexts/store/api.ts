@@ -1,5 +1,6 @@
 import { supabase } from '../../src/lib/supabase';
-import type { WorkerGeneratedDocument } from '../../types';
+import type { PayrollCoefficient, PayrollTemplate, WorkerGeneratedDocument } from '../../types';
+import { mapPayrollCoefficientRow, mapPayrollTemplateRow } from '../../utils/payrollMetaDb';
 import { mapWorkerGeneratedDocumentRow } from '../../utils/workerGeneratedDocumentDb';
 
 async function safeSelect<T>(table: string, columns = '*') {
@@ -64,6 +65,22 @@ export const fetchPayrollLines = async () => {
 export const fetchPayrolls = async () => {
   const res = await safeSelect<any>('payrolls');
   return res.data || [];
+};
+
+export const fetchPayrollCoefficients = async (): Promise<PayrollCoefficient[]> => {
+  const res = await safeSelect<Record<string, unknown>>('payroll_coefficients');
+  const rows = res.data || [];
+  return rows
+    .filter((row) => row?.id != null)
+    .map((row) => mapPayrollCoefficientRow(row as Record<string, unknown>));
+};
+
+export const fetchPayrollTemplates = async (): Promise<PayrollTemplate[]> => {
+  const res = await safeSelect<Record<string, unknown>>('payroll_templates');
+  const rows = res.data || [];
+  return rows
+    .filter((row) => row?.id != null)
+    .map((row) => mapPayrollTemplateRow(row as Record<string, unknown>));
 };
 
 export const fetchWorkerGeneratedDocuments = async (): Promise<WorkerGeneratedDocument[]> => {

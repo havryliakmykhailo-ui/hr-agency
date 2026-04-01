@@ -7,6 +7,7 @@ import {
   fetchUsers, fetchFactories, fetchHousing, fetchRegistrationLinks, 
   fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups,
   fetchPayrollBatches, fetchPayrollLines, fetchPayrolls,
+  fetchPayrollCoefficients, fetchPayrollTemplates,
   fetchWorkerGeneratedDocuments,
   fetchAppState 
 } from './store/api';
@@ -72,6 +73,8 @@ export const StoreProvider: React.FC<{
           fetchPayrollBatches(),
           fetchPayrollLines(),
           fetchPayrolls(),
+          fetchPayrollCoefficients(),
+          fetchPayrollTemplates(),
           fetchWorkerGeneratedDocuments(),
           fetchAppState(),
         ]);
@@ -88,6 +91,8 @@ export const StoreProvider: React.FC<{
           payrollBatchesRes,
           payrollLinesRes,
           payrollsRes,
+          payrollCoefficientsRes,
+          payrollTemplatesRes,
           workerGeneratedDocumentsRes,
           appStateRes,
         ] = settled;
@@ -125,6 +130,8 @@ export const StoreProvider: React.FC<{
           payrollBatches,
           payrollLines,
           payrolls,
+          payrollCoefficients,
+          payrollTemplates,
           workerGeneratedDocuments,
         }));
       } catch (err) {
@@ -198,7 +205,7 @@ export const StoreProvider: React.FC<{
     recalculateForecasts, approveAdvance, rejectAdvance, requestAdvance, updateAdvanceSettings,
     addPayrollBatch, updatePayrollBatch, applyPayrollBatch, confirmPayroll, updatePayroll,
     addPayrollFile, deletePayrollFile, addPayrollHistory,
-    addPayrollCoefficient, updatePayrollCoefficient,
+    addPayrollCoefficient, updatePayrollCoefficient, deletePayrollCoefficient,
     addPayrollTemplate, updatePayrollTemplate, deletePayrollTemplate,
     importTimesheet
   } = usePayrollActions(setState, stateRef, addAuditLog, addNotification, currentUser);
@@ -228,7 +235,7 @@ export const StoreProvider: React.FC<{
       addNote, updateNote, deleteNote,
       addPayrollBatch, updatePayrollBatch, applyPayrollBatch,
       addPayrollFile, deletePayrollFile, addPayrollHistory,
-      updatePayrollCoefficient, addPayrollCoefficient, addPayrollTemplate, updatePayrollTemplate, deletePayrollTemplate,
+      updatePayrollCoefficient, addPayrollCoefficient, deletePayrollCoefficient, addPayrollTemplate, updatePayrollTemplate, deletePayrollTemplate,
       addTask, updateTask, deleteTask,
       addHousing, updateHousing, addRoom, removeRoom, addBed, updateBed, removeBed, unassignBed,
       regenerateGlobalLink, toggleGlobalLinkStatus, updateGlobalLinkBindings, registerWorkerViaLink, toggleWorkerAccess, resetWorkerPassword,

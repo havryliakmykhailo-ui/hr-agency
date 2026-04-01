@@ -84,6 +84,7 @@ export interface StoreContextType extends StoreState {
   addPayrollHistory: (history: Omit<PayrollHistory, 'id' | 'changedAt'>) => void;
   updatePayrollCoefficient: (id: string, data: Partial<PayrollCoefficient>) => void;
   addPayrollCoefficient: (coeff: Omit<PayrollCoefficient, 'id'>) => void;
+  deletePayrollCoefficient: (id: string) => void;
   addPayrollTemplate: (template: Omit<PayrollTemplate, 'id'>) => void;
   updatePayrollTemplate: (id: string, data: Partial<PayrollTemplate>) => void;
   deletePayrollTemplate: (id: string) => void;
