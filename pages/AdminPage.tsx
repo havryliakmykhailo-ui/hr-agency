@@ -1286,14 +1286,14 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
       )}
 
       {activeTab === 'COORD_LINKS' && user.role === 'OWNER' && (
-        <div className="premium-card p-6">
+        <div className="premium-card p-4 sm:p-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Посилання для координаторів</h2>
               <p className="text-xs font-bold text-surface-500 mt-1">Спочатку оберіть завод — новий координатор отримає його в профілі після реєстрації</p>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
-              <div className="space-y-1 min-w-[200px]">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end w-full lg:w-auto">
+              <div className="space-y-1 w-full sm:min-w-[220px]">
                 <label className="text-[10px] font-black uppercase tracking-widest text-surface-500">Завод *</label>
                 <select
                   className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-3 py-2.5 text-sm font-bold text-surface-900 dark:text-white"
@@ -1322,7 +1322,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                   });
                   toast.success('Посилання згенеровано');
                 }}
-                className="bg-brand-600 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors whitespace-nowrap"
+                className="bg-brand-600 text-white px-4 py-3 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors whitespace-nowrap w-full sm:w-auto"
               >
                 + Згенерувати посилання
               </button>
@@ -1332,7 +1332,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
           <div className="space-y-4">
             {coordLinks.map(link => (
               <div key={link.id} className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-800/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0 w-full">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${
                       link.status === 'PENDING' ? 'bg-amber-100 text-amber-700 border-amber-200' :
@@ -1348,22 +1348,22 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                       </span>
                     )}
                   </div>
-                  <code className="text-brand-600 dark:text-brand-400 font-bold text-sm block mt-2">
+                  <code className="text-brand-600 dark:text-brand-400 font-bold text-xs sm:text-sm block mt-2 break-all select-all">
                     {window.location.origin}{window.location.pathname}?register={link.token}
                   </code>
                 </div>
                 
-                <div className="flex gap-2 shrink-0">
+                <div className="flex flex-col sm:flex-row gap-2 shrink-0 w-full sm:w-auto">
                   <button 
                     onClick={() => copyToClipboard(link.token)}
-                    className="px-3 py-1.5 bg-white dark:bg-surface-700 border border-surface-200 dark:border-surface-600 rounded-lg text-xs font-bold text-surface-700 dark:text-surface-300 hover:bg-surface-50 dark:hover:bg-surface-600 transition-colors"
+                    className="px-4 py-2 bg-white dark:bg-surface-700 border border-surface-200 dark:border-surface-600 rounded-lg text-xs font-bold text-surface-700 dark:text-surface-300 hover:bg-surface-50 dark:hover:bg-surface-600 transition-colors w-full sm:w-auto"
                   >
                     Копіювати
                   </button>
                   {link.status === 'PENDING' && (
                     <button 
                       onClick={() => updateInviteLinkStatus(link.id, 'INACTIVE')}
-                      className="px-3 py-1.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors"
+                      className="px-4 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors w-full sm:w-auto"
                     >
                       Деактивувати
                     </button>
