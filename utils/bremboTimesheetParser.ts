@@ -128,7 +128,7 @@ const normWorkerKey = (s: string) =>
   (s || '')
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/\p{Diacritic}+/gu, '')
+    .replace(/[\u0300-\u036f]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -161,6 +161,7 @@ export function sliceWorkerTimesheetChunk(fullText: string, workerName: string):
 
 export function parseBremboTimesheetText(sourceText: string): { employees: BremboEmployee[]; parsedCount: number } {
   const text = String(sourceText || '');
+  // Одна «сторінка» працівника = блок від Zaměstnanec: до наступного; у блоці — усі mzdové řádkи для цієї людини.
   // pdf.js extraction often removes the repeated header; "Zaměstnanec:" is the most stable record delimiter.
   const employeeStarts: number[] = [];
   const reStart = /(Zaměstnanec|Zamestnanec):/gi;

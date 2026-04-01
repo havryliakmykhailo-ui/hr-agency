@@ -27,6 +27,19 @@ function mergeUsersWithCurrentUser(fetched: User[], currentUser: User | null): U
   return [currentUser, ...fetched];
 }
 
+/** Payroll source of truth is DB tables only (no app_state shadow copy). */
+function stripPayrollFromAppState(appState: Record<string, any> | null | undefined): Record<string, any> {
+  const s = { ...(appState || {}) } as Record<string, any>;
+  delete s.payrollBatches;
+  delete s.payrollLines;
+  delete s.payrolls;
+  delete s.payrollFiles;
+  delete s.payrollHistory;
+  delete s.payrollCoefficients;
+  delete s.payrollTemplates;
+  return s;
+}
+
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export const StoreProvider: React.FC<{
@@ -89,7 +102,8 @@ export const StoreProvider: React.FC<{
         const payrollLines = mergePayrollLinesWithBatchExtras(payrollLinesRaw, payrollBatches);
         const payrollsRaw = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
         const payrolls = hydratePayrollFromParsedBreakdown(payrollsRaw);
-        const appState = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
+        const appStateRaw = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
+        const appState = stripPayrollFromAppState(appStateRaw);
 
         setState(prev => ({
           ...prev,
@@ -101,10 +115,10 @@ export const StoreProvider: React.FC<{
           beds,
           chatMessages,
           chatGroups,
+          ...appState,
           payrollBatches,
           payrollLines,
-          payrolls,
-          ...appState
+          payrolls
         }));
       } catch (err) {
         console.error('Error initializing store:', err);
@@ -122,7 +136,8 @@ export const StoreProvider: React.FC<{
         if (!currentUser || currentUser.role === 'WORKER') return;
 
         const { users, factories, housing, registrationLinks, rooms, beds, chatMessages, chatGroups, ...appState } = state;
-        const { error } = await supabase.from('app_state').upsert({ id: 'current', state: appState });
+        const stateToPersist = stripPayrollFromAppState(appState as Record<string, any>);
+        const { error } = await supabase.from('app_state').upsert({ id: 'current', state: stateToPersist });
         if (error) {
           console.warn('[supabase] app_state upsert blocked:', error.message);
         }

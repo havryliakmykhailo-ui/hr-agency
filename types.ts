@@ -26,6 +26,8 @@ export interface User {
   joinedAt?: string; // Start Date
   terminationDate?: string; // End Date
   
+  /** Табельний / особистий номер у роботодавця (напр. «Osobní číslo» у PDF) — для зіставлення сторінки працівника з профілем */
+  employeeNumber?: string;
   shiftCode?: string;
   position?: string;
   paymentModel?: 'FACTORY' | 'AGENCY';
@@ -212,6 +214,8 @@ export interface PayrollLine {
   batchId: string;
   workerId: string;
   workerName?: string;
+  /** Osobní číslo з файлу відомості (табельний номер у роботодавця) */
+  personalNumber?: string;
   gross?: number;
   net: number;
   hours?: number;

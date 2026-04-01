@@ -8,8 +8,8 @@ function normalizeName(s: string) {
   return (s || '')
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/\p{Diacritic}+/gu, '')
-    .replace(/[^\p{L}\p{N}\s-]+/gu, ' ')
+    .replace(/[\u0300-\u036f]+/g, '')
+    .replace(/[^0-9A-Za-z\u00C0-\u024F\u0400-\u04FF\s-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -94,5 +94,103 @@ export function matchByNameFuzzy<T>(
   const gap = bestScore - secondScore;
   const confidence = Math.max(0, Math.min(1, bestScore - Math.max(0, 0.2 - gap)));
   return { best, confidence, reason: gap < 0.08 ? 'ambiguous' : 'ok' };
+}
+
+/** Сира схожість імен (без штрафу за «двозначність») — для глобального жадібного парування. */
+function rawNameScore(targetName: string, candidateName: string): number {
+  const t = normalizeName(targetName);
+  if (!t) return 0;
+  const s1 = similarity(t, candidateName);
+  const s2 = tokenSetSimilarity(t, candidateName);
+  return Math.max(s1, s2 * 0.98);
+}
+
+export type WorkerForParsedMatch = { id: string; name: string; personalNumber?: string | null };
+export type ParsedRecordForMatch = { fullName?: string; personalNumber?: string | null };
+
+/**
+ * Один спаршений блок (сторінка / Pracovní list) — один запис у `parsedEmployees`; не дублюємо на двох людей.
+ * Порядок: personalNumber → точний ПІБ → жадібний fuzzy серед невикористаних.
+ */
+export function assignParsedRecordsToWorkers(
+  workers: WorkerForParsedMatch[],
+  parsedEmployees: ParsedRecordForMatch[]
+): Map<string, { rec: any | null; matchedConfidence: number | undefined }> {
+  const normalize = (s: string) =>
+    (s || '')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]+/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[^0-9A-Za-z\u00C0-\u024F\u0400-\u04FF\s-]+/g, '')
+      .trim();
+
+  const digitsOnly = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '');
+
+  const out = new Map<string, { rec: any | null; matchedConfidence: number | undefined }>();
+  const usedParsedIdx = new Set<number>();
+
+  // 0) Osobní čísло / employeeNumber — однозначно, якщо заповнено в профілі та в файлі
+  for (const w of workers) {
+    const wNum = digitsOnly(w.personalNumber ?? '');
+    if (wNum.length < 4) continue;
+    for (let i = 0; i < parsedEmployees.length; i++) {
+      if (usedParsedIdx.has(i)) continue;
+      const pNum = digitsOnly((parsedEmployees[i] as any)?.personalNumber);
+      if (pNum.length >= 4 && pNum === wNum) {
+        usedParsedIdx.add(i);
+        out.set(w.id, { rec: parsedEmployees[i], matchedConfidence: 1 });
+        break;
+      }
+    }
+  }
+
+  for (const w of workers) {
+    if (out.has(w.id)) continue;
+    const k = normalize(w.name);
+    if (!k) continue;
+    for (let i = 0; i < parsedEmployees.length; i++) {
+      if (usedParsedIdx.has(i)) continue;
+      if (normalize(String(parsedEmployees[i]?.fullName || '')) === k) {
+        usedParsedIdx.add(i);
+        out.set(w.id, { rec: parsedEmployees[i], matchedConfidence: 1 });
+        break;
+      }
+    }
+  }
+
+  let pending = workers.filter((w) => !out.has(w.id));
+  const minFuzzyScore = 0.38;
+
+  while (pending.length > 0) {
+    let best: { w: WorkerForParsedMatch; idx: number; raw: number } | null = null;
+    for (const w of pending) {
+      for (let i = 0; i < parsedEmployees.length; i++) {
+        if (usedParsedIdx.has(i)) continue;
+        const fn = String(parsedEmployees[i]?.fullName || '').trim();
+        if (!fn) continue;
+        const raw = rawNameScore(w.name, fn);
+        if (!best || raw > best.raw) best = { w, idx: i, raw };
+      }
+    }
+    if (!best || best.raw < minFuzzyScore) break;
+
+    const single = [parsedEmployees[best.idx]];
+    const m = matchByNameFuzzy(best.w.name, single, (e) => String(e?.fullName || ''));
+    usedParsedIdx.add(best.idx);
+    out.set(best.w.id, {
+      rec: parsedEmployees[best.idx],
+      matchedConfidence: m.confidence,
+    });
+    pending = pending.filter((p) => p.id !== best.w.id);
+  }
+
+  for (const w of workers) {
+    if (!out.has(w.id)) {
+      out.set(w.id, { rec: null, matchedConfidence: undefined });
+    }
+  }
+
+  return out;
 }
 

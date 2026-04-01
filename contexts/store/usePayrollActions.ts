@@ -243,6 +243,9 @@ export const usePayrollActions = (
         batchId,
         workerId: l.workerId,
         workerName: l.workerName ?? null,
+        personalNumber: raw.personalNumber != null && String(raw.personalNumber).trim()
+          ? String(raw.personalNumber).trim()
+          : null,
         gross: l.gross ?? null,
         net: l.net,
         hours: l.hours ?? null,
@@ -293,6 +296,7 @@ export const usePayrollActions = (
       if (!src) return row;
       return {
         ...row,
+        personalNumber: (src as any).personalNumber ?? row.personalNumber,
         prumerVydalek: (src as any).prumerVydalek,
         vacationHours: (src as any).vacationHours,
         sickLeaveHours: (src as any).sickLeaveHours,

@@ -12,7 +12,7 @@
 
 ### `payroll_lines` — колонки в БД покривають `INSERT`
 
-У коді в `payroll_lines` при імпорті також передаються `vacationHours`, `sickLeaveHours`, `premium`, `prumerVydalek`, `restBreakHours`, `housingCompensation`, `otherBonuses` (потрібні колонки в БД — див. `docs/sql/alter_payroll_lines_import_columns.sql`). Базовий набір:  
+У коді в `payroll_lines` при імпорті також передаються `personalNumber` (osobní číslo з файлу), `vacationHours`, `sickLeaveHours`, `premium`, `prumerVydalek`, `restBreakHours`, `housingCompensation`, `otherBonuses` (потрібні колонки в БД — див. `docs/sql/alter_payroll_lines_import_columns.sql`). Базовий набір:  
 `batchId`, `workerId`, `workerName`, `gross`, `net`, `hours`, `rate`, `bonuses`, `deductions`, `detectedAdvancesTotal`, `matchedConfidence`, `status`, `notes`, `baseHours`, `odpoledniHours_14_22`, `nightHours`, `weekendHours`, `holidayHours`, `overtimeHours`, `overtimeWeekendHours`, `safetyBreakHours`, `obstaclesJson`, `vyrobniPremie`, `vyrobniPremieEligible`, `missingFields`.
 
 Поля на кшталт `prumerVydalek`, `vacationHours`, `restBreakHours`, `housingCompensation` тощо **не дублюються колонками** в `payroll_lines`; вони лежать у **`payroll_batches.parsedJson.lineExtrasByWorkerId`** і після `SELECT` зливаються в пам’яті.
@@ -29,7 +29,7 @@
 
 1. **API `gemini-structure`** — у схему JSON для режиму `timesheet` додано поля: `weekendHoursTotal`, `vacationHours`, `sickLeaveHours`, `prumerVydalek`, `premium`, `bonus`, `housingCompensation`, `otherBonuses`, плюс інструкція моделі заповнювати їх з документа.
 
-2. **`FinancePage` (імпорт)** — після відповіді AI/Brembo значення мапляться на `PayrollLine`: вихідні години суб+нд складаються з `weekendHoursTotal` або `saturdayHours` + `sundayHours`; числові суми (премії, бонуси, житло) йдуть у відповідні поля; `bonus` з AI → `PayrollLine.bonuses` (як «Bonusy» у payslip).
+2. **`FinancePage` (імпорт)** — після відповіді AI/Brembo значення мапляться на `PayrollLine`: зіставлення працівників із рядками файлу **один-до-одного** (`assignParsedRecordsToWorkers` у `utils/nameMatching.ts`) — один спаршений `fullName` не може прийти двом користувачам. Далі: вихідні години суб+нд з `weekendHoursTotal` або `saturdayHours` + `sundayHours`; суми в поля; `bonus` з AI → `PayrollLine.bonuses`.
 
 3. **`applyPayrollBatch`** — у `payrolls` і в локальний стор переносяться `prumerVydalek`, години (ніч, вихідні, свята, понаднорм, відпустка, лікарняні), `premium`, `bonus` (з `bonuses`), `housingCompensation`, `otherBonuses`, `parsedBreakdown`. Раніше в стейт потрапляли лише години/ставка/net — тому картка залишалась з нулями.
 

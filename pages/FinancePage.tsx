@@ -17,7 +17,7 @@ import { generatePayrollPDF } from '../utils/pdfUtils';
 import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
 import { parseBremboTimesheetText, resolveVacationHoursString, sliceWorkerTimesheetChunk } from '../utils/bremboTimesheetParser';
-import { matchByNameFuzzy } from '../utils/nameMatching';
+import { assignParsedRecordsToWorkers } from '../utils/nameMatching';
 import {
   vacationHoursFromRecord,
   restBreakHoursFromRecord,
@@ -1113,6 +1113,7 @@ function fmtPreviewObstacles(o: unknown): string {
 /** Колонки попереднього перегляду чернетки відомості — усі спаршені поля по рядку */
 const PAYROLL_BATCH_PREVIEW_COLS: { label: string; get: (l: PayrollLine) => string }[] = [
   { label: 'Ім’я у файлі', get: (l) => l.workerName?.trim() || '—' },
+  { label: 'Osobní č.', get: (l) => l.personalNumber?.trim() || '—' },
   { label: 'Статус звірки', get: (l) => payrollLineStatusUa(l.status) },
   { label: 'Звірка %', get: (l) => fmtPreviewConfidence(l.matchedConfidence) },
   { label: 'Год. загал', get: (l) => fmtPreviewHours(l.hours) },
@@ -1181,6 +1182,7 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     fileName: string;
     factoryName: string;
     lines: Omit<PayrollLine, 'id' | 'batchId'>[];
+    parsedMatches: Array<{ parsedName: string; parsedPersonalNumber?: string | null; workerName?: string; confidence?: number }>;
   } | null>(null);
   const [isConfirmingImport, setIsConfirmingImport] = useState(false);
 
@@ -1314,15 +1316,16 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         const parsedFile = await parseFileClient(uploadFile);
 
         // Stage 2:
-        // - If this is the known Brembo “Pracovní list zaměstnance” format, parse deterministically (no Gemini).
-        // - Otherwise, send extracted text/tables to Gemini for structuring.
+        // - For Brembo format we parse deterministically, then additionally run Gemini for enrichment
+        //   (factory prompt rules, obstacles, premium eligibility, etc.) and merge.
+        // - For other formats, send extracted text/tables to Gemini for structuring.
         // - If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
         let structured: { employees?: any[]; missingGlobal?: string[] } | null = null;
         const normForDetect = (s: string) =>
           (s || '')
             .toLowerCase()
             .normalize('NFKD')
-            .replace(/\p{Diacritic}+/gu, '')
+            .replace(/[\u0300-\u036f]+/g, '')
             .replace(/\s+/g, ' ')
             .trim();
         const tDetect = typeof parsedFile.text === 'string' ? normForDetect(parsedFile.text) : '';
@@ -1339,6 +1342,67 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           const local = parseBremboTimesheetText(parsedFile.text);
           if (local.parsedCount > 0) {
             structured = { employees: local.employees };
+            // Enrich deterministic parse with plant prompt extraction (do not lose stable local hour fields).
+            if (parsedFile.text && parsedFile.text.trim().length >= 50) {
+              try {
+                const ai = await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
+                  mode: 'timesheet',
+                  runId: `${runId}_enrich`,
+                  prompt,
+                  sourceText: parsedFile.text.slice(0, 180_000),
+                  tables: parsedFile.tables,
+                });
+                const aiEmployees = Array.isArray(ai?.employees) ? ai.employees : [];
+                if (aiEmployees.length > 0) {
+                  const linked = assignParsedRecordsToWorkers(
+                    local.employees.map((e, idx) => ({
+                      id: String(idx),
+                      name: String((e as any)?.fullName || ''),
+                      personalNumber: (e as any)?.personalNumber ?? null,
+                    })),
+                    aiEmployees
+                  );
+
+                  const keepLocalKeys = [
+                    'fullName',
+                    'personalNumber',
+                    'totalWorkedHours',
+                    'baseHours',
+                    'odpoledniHours_14_22',
+                    'nightHours',
+                    'saturdayHours',
+                    'sundayHours',
+                    'weekendHoursTotal',
+                    'holidayHours',
+                    'overtimeHours',
+                    'overtimeWeekendHours',
+                    'safetyBreakHours',
+                    'restBreakHours',
+                    'vacationHours',
+                  ] as const;
+
+                  const merged = local.employees.map((base, idx) => {
+                    const aiRec = (linked.get(String(idx))?.rec || null) as Record<string, unknown> | null;
+                    if (!aiRec) return base;
+
+                    const out: Record<string, unknown> = { ...aiRec };
+                    for (const k of keepLocalKeys) {
+                      const v = (base as any)?.[k];
+                      if (v !== null && v !== undefined && v !== '') out[k] = v;
+                    }
+
+                    const aiMissing = Array.isArray(aiRec.missingFields) ? aiRec.missingFields.map(String) : [];
+                    const baseMissing = Array.isArray((base as any)?.missingFields) ? (base as any).missingFields.map(String) : [];
+                    out.missingFields = Array.from(new Set([...aiMissing, ...baseMissing]));
+                    return out;
+                  });
+
+                  structured = { employees: merged, missingGlobal: ai?.missingGlobal };
+                }
+              } catch (enrichErr) {
+                console.warn('Gemini enrichment failed for Brembo, using deterministic parse only:', enrichErr);
+              }
+            }
           }
         }
 
@@ -1359,23 +1423,62 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
               });
         }
 
+        // Hard fallback: if AI returned no employees, still try deterministic Brembo parse from full text.
+        if ((!Array.isArray(structured?.employees) || structured?.employees.length === 0) && parsedFile.text) {
+          const localFallback = parseBremboTimesheetText(parsedFile.text);
+          if (localFallback.parsedCount > 0) {
+            structured = {
+              ...(structured || {}),
+              employees: localFallback.employees,
+            };
+          }
+        }
+
         const factoryWorkers = users.filter(u => u.factoryId === uploadFactory && u.role === 'WORKER');
         const employees = Array.isArray(structured?.employees) ? structured.employees : [];
 
-        const normalize = (s: string) =>
-          (s || '')
-            .toLowerCase()
-            .normalize('NFKD')
-            .replace(/\p{Diacritic}+/gu, '')
-            .replace(/\s+/g, ' ')
-            .replace(/[^\p{L}\p{N}\s-]+/gu, '')
-            .trim();
-
-        const byName = new Map<string, any>();
-        employees.forEach((e) => {
-          const key = normalize(String(e?.fullName || ''));
-          if (key) byName.set(key, e);
-        });
+        let assignment: Map<string, { rec: any | null; matchedConfidence: number | undefined }>;
+        try {
+          assignment = assignParsedRecordsToWorkers(
+            factoryWorkers.map((w) => ({
+              id: w.id,
+              name: w.name,
+              personalNumber: w.employeeNumber ?? null,
+            })),
+            employees
+          );
+        } catch (e) {
+          // Browser compatibility fallback: keep import alive with exact-name matching only.
+          console.error('assignParsedRecordsToWorkers failed, fallback to exact matching', e);
+          const normalize = (s: string) =>
+            (s || '')
+              .toLowerCase()
+              .normalize('NFKD')
+              .replace(/[\u0300-\u036f]+/g, '')
+              .replace(/\s+/g, ' ')
+              .replace(/[^0-9A-Za-z\u00C0-\u024F\u0400-\u04FF\s-]+/g, '')
+              .trim();
+          const used = new Set<number>();
+          const m = new Map<string, { rec: any | null; matchedConfidence: number | undefined }>();
+          for (const w of factoryWorkers) {
+            const key = normalize(w.name);
+            let matchedIdx = -1;
+            for (let i = 0; i < employees.length; i++) {
+              if (used.has(i)) continue;
+              if (normalize(String((employees[i] as any)?.fullName || '')) === key) {
+                matchedIdx = i;
+                break;
+              }
+            }
+            if (matchedIdx >= 0) {
+              used.add(matchedIdx);
+              m.set(w.id, { rec: employees[matchedIdx], matchedConfidence: 1 });
+            } else {
+              m.set(w.id, { rec: null, matchedConfidence: undefined });
+            }
+          }
+          assignment = m;
+        }
 
         const toNum = (v: unknown): number | undefined => {
           if (v == null) return undefined;
@@ -1397,20 +1500,24 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           return sat;
         };
 
-        const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
-          let rec = byName.get(normalize(w.name)) || null;
-          let matchedConfidence: number | undefined = rec ? 1 : undefined;
+        const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map((w) => {
+          const { rec: recRaw, matchedConfidence: matchedConfidenceInitial } = assignment.get(w.id) || {
+            rec: null,
+            matchedConfidence: undefined,
+          };
+          let rec: any | null = recRaw;
+          let matchedConfidence = matchedConfidenceInitial;
 
-          // Fuzzy fallback: match by similar full name when exact normalized key fails.
-          if (!rec && employees.length) {
-            const m = matchByNameFuzzy(w.name, employees, (e) => String(e?.fullName || ''));
-            if (m.best && m.confidence >= 0.78) {
-              rec = m.best;
-              matchedConfidence = m.confidence;
-            } else if (m.best) {
-              // low-confidence match: keep record but mark for review instead of silently zeroing hours
-              rec = m.best;
-              matchedConfidence = m.confidence;
+          // Per-worker fallback: parse this employee chunk directly when assignment failed.
+          if (!rec && typeof parsedFile.text === 'string' && parsedFile.text.length > 0) {
+            const workerChunk = sliceWorkerTimesheetChunk(parsedFile.text, w.name);
+            if (workerChunk) {
+              const localOne = parseBremboTimesheetText(workerChunk);
+              if (localOne.parsedCount > 0) {
+                rec = localOne.employees[0] as any;
+                // Name-based chunk match is usually reliable enough for "MATCHED"
+                matchedConfidence = 0.92;
+              }
             }
           }
 
@@ -1441,6 +1548,9 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           const housingCompensation = toNum(rec?.housingCompensation);
           const otherBonuses = toNum(rec?.otherBonuses);
           const nepetrzityProvozBonusCzk = toNum(rec?.nepetrzityProvozBonusCzk);
+          const pnRaw = rec?.personalNumber;
+          const personalNumber =
+            pnRaw != null && String(pnRaw).trim() ? String(pnRaw).trim() : undefined;
           const rate = w.hourlyRate || 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
@@ -1460,6 +1570,8 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
 
           return {
             workerId: w.id,
+            workerName: typeof rec?.fullName === 'string' && rec.fullName.trim() ? rec.fullName.trim() : undefined,
+            personalNumber,
             net,
             hours,
             rate,
@@ -1491,6 +1603,24 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           };
         });
 
+        const matchedByParsedIndex = new Map<number, { workerName: string; confidence?: number }>();
+        for (const w of factoryWorkers) {
+          const a = assignment.get(w.id);
+          if (!a?.rec) continue;
+          const idx = employees.indexOf(a.rec);
+          if (idx < 0) continue;
+          matchedByParsedIndex.set(idx, {
+            workerName: w.name,
+            confidence: a.matchedConfidence,
+          });
+        }
+        const parsedMatches = employees.map((e, idx) => ({
+          parsedName: String((e as any)?.fullName || '').trim() || `Рядок #${idx + 1}`,
+          parsedPersonalNumber: (e as any)?.personalNumber ?? null,
+          workerName: matchedByParsedIndex.get(idx)?.workerName,
+          confidence: matchedByParsedIndex.get(idx)?.confidence,
+        }));
+
         const factoryName = factories.find((f) => f.id === uploadFactory)?.name || '';
         setPendingImportDraft({
           factoryId: uploadFactory,
@@ -1498,6 +1628,7 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           fileName: uploadFile.name,
           factoryName,
           lines: newLines,
+          parsedMatches,
         });
 
         setIsUploading(false);
@@ -1862,6 +1993,8 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                   !lineWorkerIds.has(u.id)
               )
             : [];
+        const parsedUnmatched = (pd.parsedMatches || []).filter((x) => !x.workerName);
+        const parsedMatched = (pd.parsedMatches || []).filter((x) => !!x.workerName);
         const todayLabel = new Date().toLocaleDateString('uk-UA', {
           day: 'numeric',
           month: 'long',
@@ -1925,6 +2058,39 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                     Немає рядка у файлі:
                   </span>
                   {workersMissingFromFile.map((w) => w.name).join(', ')}
+                </div>
+              )}
+              {(pd.parsedMatches?.length || 0) > 0 && (
+                <div className="px-4 sm:px-6 py-3 border-b border-surface-100 dark:border-surface-800 bg-surface-50/60 dark:bg-surface-950/40">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-black uppercase tracking-widest text-surface-700 dark:text-surface-300">
+                      Працівники з файлу для співставлення:
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-surface-200 dark:bg-surface-800 font-bold text-surface-700 dark:text-surface-300">
+                      У файлі: {pd.parsedMatches.length}
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 font-bold text-emerald-700 dark:text-emerald-300">
+                      Співставлено: {parsedMatched.length}
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/30 font-bold text-amber-700 dark:text-amber-300">
+                      Не співставлено: {parsedUnmatched.length}
+                    </span>
+                  </div>
+                  <div className="mt-2 max-h-24 overflow-y-auto custom-scrollbar text-xs">
+                    {(pd.parsedMatches || []).map((m, idx) => (
+                      <div key={`${m.parsedName}-${idx}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5">
+                        <span className="font-semibold text-surface-900 dark:text-surface-100">{m.parsedName}</span>
+                        {m.parsedPersonalNumber ? (
+                          <span className="text-surface-500">#{m.parsedPersonalNumber}</span>
+                        ) : null}
+                        {m.workerName ? (
+                          <span className="text-emerald-700 dark:text-emerald-300">→ {m.workerName}{m.confidence != null ? ` (${Math.round((m.confidence <= 1 ? m.confidence * 100 : m.confidence))}%)` : ''}</span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-300">→ не співставлено</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               <div className="overflow-x-auto overflow-y-auto max-h-[min(65vh,900px)] flex-1">

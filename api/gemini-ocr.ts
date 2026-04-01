@@ -277,6 +277,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
 
       const stage2Prompt = [
         stage2Sys,
+        'Each employee page or distinct "Pracovní list" block in the transcript → exactly one object in employees[] with ALL fields for that person only; never copy the same wage row to two employees.',
         'JSON schema example (keys required, values may be null):',
         JSON.stringify(baseSchema),
         'Use ONLY this transcript as source-of-truth:',
