@@ -1378,8 +1378,8 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
               <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Посилання для координаторів</h2>
               <p className="text-xs font-bold text-surface-500 mt-1">Спочатку оберіть завод — новий координатор отримає його в профілі після реєстрації</p>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end w-full lg:w-auto">
-              <div className="space-y-1 w-full sm:min-w-[220px]">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end w-full lg:w-auto min-w-0">
+              <div className="space-y-1 w-full sm:min-w-[220px] min-w-0">
                 <label className="text-[10px] font-black uppercase tracking-widest text-surface-500">Завод *</label>
                 <select
                   className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-3 py-2.5 text-sm font-bold text-surface-900 dark:text-white"
@@ -1408,9 +1408,10 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                   });
                   toast.success('Посилання згенеровано');
                 }}
-                className="bg-brand-600 text-white px-4 py-3 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors whitespace-nowrap w-full sm:w-auto"
+                className="bg-brand-600 text-white px-4 py-3 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-widest hover:bg-brand-700 transition-colors w-full sm:w-auto min-w-0 leading-tight"
               >
-                + Згенерувати посилання
+                <span className="sm:hidden">+ Згенерувати</span>
+                <span className="hidden sm:inline">+ Згенерувати посилання</span>
               </button>
             </div>
           </div>
