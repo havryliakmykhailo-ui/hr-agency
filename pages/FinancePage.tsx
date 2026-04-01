@@ -1130,11 +1130,17 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
       try {
         const runId = `ts_${uploadFactory}_${uploadMonth}_${Date.now()}`;
         const factory = factories.find(f => f.id === uploadFactory) || null;
-        const factoryPrompt = [
-          factory?.factoryModelConfig?.importTemplate || '',
-          factory?.factoryModelConfig?.conditions ? `\n\nУмови розрахунку:\n${factory.factoryModelConfig.conditions}` : '',
-          factory?.factoryModelConfig?.logic ? `\n\nЛогіка розрахунку:\n${factory.factoryModelConfig.logic}` : '',
-        ].join('').trim();
+        // Single source of truth: one factory prompt (import + extraction + calculation rules) stored in importTemplate.
+        // Back-compat: if empty, fall back to legacy conditions/logic so old factories still work.
+        const factoryPrompt =
+          (factory?.factoryModelConfig?.importTemplate || '').trim() ||
+          [
+            factory?.factoryModelConfig?.conditions ? `Умови розрахунку:\n${factory.factoryModelConfig.conditions}` : '',
+            factory?.factoryModelConfig?.logic ? `Логіка розрахунку:\n${factory.factoryModelConfig.logic}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+            .trim();
 
         const prompt = [
           factoryPrompt,

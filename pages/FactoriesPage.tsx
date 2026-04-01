@@ -557,31 +557,27 @@ const FactoryFormView: React.FC<{
                </div>
                <div className="space-y-5 relative z-10">
                  <div className="space-y-1.5">
-                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Умови розрахунку</label>
-                   <textarea 
-                     value={formData.factoryModelConfig?.conditions || ''}
-                     onChange={e => setFormData(prev => ({ ...prev, factoryModelConfig: { ...prev.factoryModelConfig!, conditions: e.target.value } }))}
-                     className="w-full bg-surface-50 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-2xl px-5 py-4 text-sm font-medium outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 min-h-[100px] transition-all placeholder:text-surface-300"
-                     placeholder="Опишіть умови..."
-                   />
-                 </div>
-                 <div className="space-y-1.5">
-                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Логіка розрахунку</label>
-                   <textarea 
-                     value={formData.factoryModelConfig?.logic || ''}
-                     onChange={e => setFormData(prev => ({ ...prev, factoryModelConfig: { ...prev.factoryModelConfig!, logic: e.target.value } }))}
-                     className="w-full bg-surface-50 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-2xl px-5 py-4 text-sm font-medium outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 min-h-[100px] transition-all placeholder:text-surface-300"
-                     placeholder="Опишіть логіку..."
-                   />
-                 </div>
-                 <div className="space-y-1.5">
-                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Промт / Шаблон імпорту</label>
+                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Промпт (витягування + розрахунок)</label>
                    <textarea 
                      value={formData.factoryModelConfig?.importTemplate || ''}
-                     onChange={e => setFormData(prev => ({ ...prev, factoryModelConfig: { ...prev.factoryModelConfig!, importTemplate: e.target.value } }))}
-                     className="w-full bg-surface-50 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-2xl px-5 py-4 text-xs outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 min-h-[100px] font-mono transition-all placeholder:text-surface-300"
-                     placeholder="Шаблон для парсингу..."
+                     onChange={e =>
+                       setFormData(prev => ({
+                         ...prev,
+                         factoryModelConfig: {
+                           ...prev.factoryModelConfig!,
+                           importTemplate: e.target.value,
+                           // keep legacy fields empty to avoid confusion (single prompt source of truth)
+                           conditions: '',
+                           logic: '',
+                         },
+                       }))
+                     }
+                     className="w-full bg-surface-50 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-2xl px-5 py-4 text-xs outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 min-h-[220px] font-mono transition-all placeholder:text-surface-300"
+                     placeholder="Один промпт: які поля витягти з файлу + всі правила розрахунку для цього заводу."
                    />
+                   <p className="text-[10px] font-semibold text-surface-400">
+                     Цей промпт використовується у «Фінанси → Імпорт» для структурування та розрахунку. Окремі «умови/логіка» більше не потрібні.
+                   </p>
                  </div>
                </div>
              </div>
