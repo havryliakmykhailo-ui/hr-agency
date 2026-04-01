@@ -234,6 +234,15 @@ export interface PayrollLine {
   vyrobniPremie?: number;
   vyrobniPremieEligible?: boolean;
   missingFields?: string[];
+  /** Průměrný výdělek (CZK/h) — з файлу / AI */
+  prumerVydalek?: number;
+  vacationHours?: number;
+  sickLeaveHours?: number;
+  /** Prémie (CZK) */
+  premium?: number;
+  /** Jiné příplatky (CZK) */
+  otherBonuses?: number;
+  housingCompensation?: number;
 }
 
 export interface Task {

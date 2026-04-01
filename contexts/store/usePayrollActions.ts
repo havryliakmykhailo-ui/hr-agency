@@ -222,6 +222,12 @@ export const usePayrollActions = (
       vyrobniPremie: (l as any).vyrobniPremie ?? null,
       vyrobniPremieEligible: (l as any).vyrobniPremieEligible ?? null,
       missingFields: (l as any).missingFields ?? null,
+      prumerVydalek: (l as any).prumerVydalek ?? null,
+      vacationHours: (l as any).vacationHours ?? null,
+      sickLeaveHours: (l as any).sickLeaveHours ?? null,
+      premium: (l as any).premium ?? null,
+      housingCompensation: (l as any).housingCompensation ?? null,
+      otherBonuses: (l as any).otherBonuses ?? null,
     }));
 
     const { data: insertedLines, error: lErr } = await supabase
@@ -277,21 +283,30 @@ export const usePayrollActions = (
       throw new Error(upBatchErr.message || 'Не вдалося оновити статус відомості');
     }
 
+    const parsedBreakdownFromLine = (line: PayrollLine) => ({
+      baseHours: (line as any).baseHours ?? null,
+      odpoledniHours_14_22: (line as any).odpoledniHours_14_22 ?? null,
+      nightHours: (line as any).nightHours ?? null,
+      weekendHours: (line as any).weekendHours ?? null,
+      holidayHours: (line as any).holidayHours ?? null,
+      overtimeHours: (line as any).overtimeHours ?? null,
+      overtimeWeekendHours: (line as any).overtimeWeekendHours ?? null,
+      safetyBreakHours: (line as any).safetyBreakHours ?? null,
+      obstacles: (line as any).obstaclesJson ?? null,
+      vyrobniPremie: (line as any).vyrobniPremie ?? null,
+      vyrobniPremieEligible: (line as any).vyrobniPremieEligible ?? null,
+      missingFields: (line as any).missingFields ?? null,
+      prumerVydalek: (line as any).prumerVydalek ?? null,
+      vacationHours: (line as any).vacationHours ?? null,
+      sickLeaveHours: (line as any).sickLeaveHours ?? null,
+      premium: (line as any).premium ?? null,
+      bonus: (line as any).bonuses ?? null,
+      housingCompensation: (line as any).housingCompensation ?? null,
+      otherBonuses: (line as any).otherBonuses ?? null,
+    });
+
     for (const line of lines) {
-      const parsedBreakdown = {
-        baseHours: (line as any).baseHours ?? null,
-        odpoledniHours_14_22: (line as any).odpoledniHours_14_22 ?? null,
-        nightHours: (line as any).nightHours ?? null,
-        weekendHours: (line as any).weekendHours ?? null,
-        holidayHours: (line as any).holidayHours ?? null,
-        overtimeHours: (line as any).overtimeHours ?? null,
-        overtimeWeekendHours: (line as any).overtimeWeekendHours ?? null,
-        safetyBreakHours: (line as any).safetyBreakHours ?? null,
-        obstacles: (line as any).obstaclesJson ?? null,
-        vyrobniPremie: (line as any).vyrobniPremie ?? null,
-        vyrobniPremieEligible: (line as any).vyrobniPremieEligible ?? null,
-        missingFields: (line as any).missingFields ?? null,
-      };
+      const parsedBreakdown = parsedBreakdownFromLine(line);
       const payrollRow = {
         workerId: line.workerId,
         factoryId: batch.factoryId ?? null,
@@ -305,7 +320,13 @@ export const usePayrollActions = (
         weekendHours: (line as any).weekendHours ?? null,
         holidayHours: (line as any).holidayHours ?? null,
         overtimeHours: (line as any).overtimeHours ?? null,
-        bonus: (line as any).odpoledniHours_14_22 ? ((line as any).odpoledniHours_14_22 * 7) : null,
+        vacationHours: (line as any).vacationHours ?? null,
+        sickLeaveHours: (line as any).sickLeaveHours ?? null,
+        prumerVydalek: (line as any).prumerVydalek ?? null,
+        premium: (line as any).premium ?? null,
+        bonus: (line as any).bonuses ?? null,
+        housingCompensation: (line as any).housingCompensation ?? null,
+        otherBonuses: (line as any).otherBonuses ?? null,
         parsedBreakdown,
         status: 'PAID',
         importedFrom: 'batch',
@@ -327,6 +348,7 @@ export const usePayrollActions = (
         fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H4',location:'contexts/store/usePayrollActions.ts:applyPayrollBatch:line',message:'Applying payroll line',data:{batchId,batchMonth:batch.month,workerId:line.workerId,hours:line.hours,rate:line.rate,net:line.net,detectedAdvancesTotal:line.detectedAdvancesTotal||0},timestamp:Date.now()})}).catch(()=>{});
         // #endregion
         const existingIdx = newPayrolls.findIndex(p => p.workerId === line.workerId && p.month === batch.month);
+        const pb = parsedBreakdownFromLine(line);
         const payrollData: Payroll = {
           id: existingIdx > -1 ? newPayrolls[existingIdx].id : `p_${batch.month}_${line.workerId}`,
           workerId: line.workerId,
@@ -336,10 +358,23 @@ export const usePayrollActions = (
           hourlyRate: line.rate,
           baseSalary: (line.hours || 0) * (line.rate || 0),
           advanceDeductions: line.detectedAdvancesTotal || 0,
-          housingType: 'DEDUCTED', 
+          housingType: 'DEDUCTED',
           housingDeductions: 0,
           netPay: line.net,
-          status: 'PAID'
+          status: 'PAID',
+          nightHours: (line as any).nightHours,
+          weekendHours: (line as any).weekendHours,
+          holidayHours: (line as any).holidayHours,
+          overtimeHours: (line as any).overtimeHours,
+          vacationHours: (line as any).vacationHours,
+          sickLeaveHours: (line as any).sickLeaveHours,
+          prumerVydalek: (line as any).prumerVydalek,
+          premium: (line as any).premium,
+          bonus: (line as any).bonuses,
+          housingCompensation: (line as any).housingCompensation,
+          otherBonuses: (line as any).otherBonuses,
+          parsedBreakdown: pb,
+          importedFrom: 'batch',
         };
 
         if (existingIdx > -1) {

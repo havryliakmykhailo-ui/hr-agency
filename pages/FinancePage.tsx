@@ -1223,6 +1223,26 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           return h + mm / 60;
         };
 
+        const toNum = (v: unknown): number | undefined => {
+          if (v == null) return undefined;
+          if (typeof v === 'number' && Number.isFinite(v)) return v;
+          if (typeof v === 'string') {
+            const n = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+            return Number.isFinite(n) ? n : undefined;
+          }
+          return undefined;
+        };
+
+        const weekendHoursFromRec = (r: { weekendHoursTotal?: unknown; saturdayHours?: unknown; sundayHours?: unknown } | null) => {
+          if (!r) return 0;
+          const fromTotal = typeof r.weekendHoursTotal === 'string' ? toHoursFloat(r.weekendHoursTotal) : 0;
+          if (fromTotal > 0) return fromTotal;
+          const sat = typeof r.saturdayHours === 'string' ? toHoursFloat(r.saturdayHours) : 0;
+          const sun = typeof r.sundayHours === 'string' ? toHoursFloat(r.sundayHours) : 0;
+          if (sat > 0 || sun > 0) return sat + sun;
+          return sat;
+        };
+
         const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
           let rec = byName.get(normalize(w.name)) || null;
           let matchedConfidence: number | undefined = rec ? 1 : undefined;
@@ -1244,11 +1264,18 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           const baseHours = toHoursFloat(rec?.baseHours) || 0;
           const odpoledniHours_14_22 = toHoursFloat(rec?.odpoledniHours_14_22) || 0;
           const nightHours = toHoursFloat(rec?.nightHours) || 0;
-          const weekendHours = toHoursFloat(rec?.saturdayHours) || toHoursFloat(rec?.weekendHoursTotal) || 0;
+          const weekendHours = weekendHoursFromRec(rec);
           const holidayHours = toHoursFloat(rec?.holidayHours) || 0;
           const overtimeHours = toHoursFloat(rec?.overtimeHours) || 0;
           const overtimeWeekendHours = toHoursFloat(rec?.overtimeWeekendHours) || 0;
           const safetyBreakHours = toHoursFloat(rec?.safetyBreakHours) || 0;
+          const vacationHours = toHoursFloat(rec?.vacationHours) || 0;
+          const sickLeaveHours = toHoursFloat(rec?.sickLeaveHours) || 0;
+          const prumerVydalek = toNum(rec?.prumerVydalek);
+          const premium = toNum(rec?.premium);
+          const bonusImport = toNum(rec?.bonus);
+          const housingCompensation = toNum(rec?.housingCompensation);
+          const otherBonuses = toNum(rec?.otherBonuses);
           const rate = w.hourlyRate || 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
@@ -1287,6 +1314,13 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             vyrobniPremie: typeof rec?.vyrobniPremie === 'number' ? rec.vyrobniPremie : null,
             vyrobniPremieEligible: typeof rec?.vyrobniPremieEligible === 'boolean' ? rec.vyrobniPremieEligible : null,
             missingFields: Array.isArray(rec?.missingFields) ? rec.missingFields : undefined,
+            prumerVydalek,
+            vacationHours,
+            sickLeaveHours,
+            premium,
+            bonuses: bonusImport,
+            housingCompensation,
+            otherBonuses,
           };
         });
 
