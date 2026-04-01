@@ -440,6 +440,9 @@ export const useUserActions = (
         email,
         password,
         options: {
+          // If email confirmation is enabled on the project, make sure the confirmation link
+          // returns to the CURRENT deployed origin (not localhost).
+          emailRedirectTo: window.location.origin,
           data: {
             invite_token: token,
             name: email.split('@')[0],
@@ -547,6 +550,8 @@ export const useUserActions = (
       const msg = (registrationError.message || '').toLowerCase();
       if (msg.includes('email already exists')) return 'Цей email вже зареєстрований';
       if (msg.includes('registration link')) return 'Посилання недійсне або вже вичерпане';
+      // If Auth user was created but profile insert was retried, treat as success and let user login.
+      if (msg.includes('profile already exists') || msg.includes('user profile already exists')) return true;
       console.error('register_user_via_link error:', registrationError);
       return registrationError.message || 'Помилка при збереженні користувача в базу даних';
     }
