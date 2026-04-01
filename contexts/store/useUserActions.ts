@@ -362,20 +362,17 @@ export const useUserActions = (
                 access_token: session.access_token,
                 refresh_token: session.refresh_token,
               });
-              // #region agent log
-              fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
-                body: JSON.stringify({
-                  sessionId: 'e03451',
-                  location: 'useUserActions.ts:registerWorkerViaLink:edgeEarlyReturn',
-                  message: 'return true after setSession',
-                  data: { runId: 'post-fix', hypothesisId: 'H2' },
-                  timestamp: Date.now(),
-                }),
-              }).catch(() => {});
-              // #endregion
-              return true;
+
+              // After setting session we STILL must create the profile row in public.users.
+              // Edge function only provisions Auth user; profile creation/registration link consumption
+              // is handled by register_user_via_link RPC below.
+              try {
+                const { data: u } = await supabase.auth.getUser();
+                authUserId = u.user?.id;
+              } catch {
+                // fall through; RPC can resolve by email if needed
+                authUserId = authUserId ?? undefined;
+              }
             }
             // #region agent log
             fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
