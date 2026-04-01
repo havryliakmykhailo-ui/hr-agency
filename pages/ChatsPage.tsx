@@ -145,7 +145,7 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
       );
     }
 
-    // WORKER FILTER: Only show Owner and My Coordinators
+    // WORKER FILTER: show Owner, my Coordinators, and coworkers on my factory (plus anyone with chat history)
     if (user.role === 'WORKER') {
       const myFactory = factories.find(f => f.id === user.factoryId);
       const myCoordinatorIds = [
@@ -157,6 +157,7 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
       visibleUsers = visibleUsers.filter(u => 
         u.role === 'OWNER' || 
         (u.role === 'COORDINATOR' && myCoordinatorIds.includes(u.id)) ||
+        (u.role === 'WORKER' && user.factoryId && u.factoryId === user.factoryId) ||
         chatHistoryUserIds.has(u.id)
       );
     }

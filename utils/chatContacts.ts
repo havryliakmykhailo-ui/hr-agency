@@ -5,14 +5,28 @@ export function getColleagueUsers(user: User, users: User[], factories: Factory[
   const others = users.filter(u => u.id !== user.id);
   if (user.role === 'WORKER') {
     if (!user.factoryId) return [];
-    return others.filter(u => u.role === 'WORKER' && u.factoryId === user.factoryId);
+    const myFactory = factories.find(f => f.id === user.factoryId);
+    const coordinatorIds = [
+      user.coordinatorId,
+      myFactory?.coordinatorId,
+      ...(myFactory?.coordinatorIds || []),
+    ].filter(Boolean);
+
+    return others.filter(u =>
+      (u.role === 'WORKER' && u.factoryId === user.factoryId) ||
+      (u.role === 'COORDINATOR' && coordinatorIds.includes(u.id)) ||
+      u.role === 'OWNER'
+    );
   }
   if (user.role === 'COORDINATOR') {
     const myFactoryIds = factories
       .filter(f => f.coordinatorId === user.id || f.coordinatorIds?.includes(user.id))
       .map(f => f.id);
     return others.filter(
-      u => u.role === 'WORKER' && u.factoryId && myFactoryIds.includes(u.factoryId)
+      u =>
+        u.role === 'OWNER' ||
+        u.role === 'COORDINATOR' ||
+        (u.role === 'WORKER' && u.factoryId && myFactoryIds.includes(u.factoryId))
     );
   }
   if (user.role === 'OWNER') {
