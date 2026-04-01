@@ -11,6 +11,8 @@ export type BremboEmployee = {
   overtimeHours: string | null;
   overtimeWeekendHours: string | null;
   safetyBreakHours: string | null;
+  vacationHours: string | null;
+  restBreakHours: string | null;
   obstacles: { kind: 'porucha' | 'zivelne' | 'ine' | null; hoursOrDays: string | number | null; percent: number | null }[];
   vyrobniPremie: number | null;
   vyrobniPremieEligible: boolean | null;
@@ -72,6 +74,16 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
     const overtime25 = pickTimeLine(chunk, /11171\s*(Přesčas|Prescas)\s*25%\s*bez tarifu\s*(\d+:\d{2})/i);
     const overtimeWeekend50 = pickTimeLine(chunk, /11174\s*(Přesčas|Prescas)\s*50%\s*SO\+NE\s*(\d+:\d{2})/i);
     const weekendTotal = pickTimeLine(chunk, /11510\s*(Příplatek za práci|Priplatek za praci)\s*SO,\s*NE\s*(\d+:\d{2})/i);
+    const vacation =
+      pickTimeLine(chunk, /\d+\s*(Čerpání|Cerpani)\s+dovolen[ée]?\s*(\d+:\d{2})/i) ||
+      pickTimeLine(chunk, /(Čerpání|Cerpani)\s+dovolen[ée]?\s*(\d+:\d{2})/i) ||
+      pickTimeLine(chunk, /dovolen[áa]\s+hodiny\s*(\d+:\d{2})/i) ||
+      pickTimeLine(chunk, /(?:čerpání|cerpani)\s+dovolen[^0-9]*(\d+:\d{2})/i);
+    const restBreak =
+      pickTimeLine(
+        chunk,
+        /(?:Přestávka|Prestavka)\s+na\s+(?:odpočinek|odpocinek)\s*(\d+:\d{2})/i
+      ) || pickTimeLine(chunk, /prestavka\s+na\s+odpocinek\s*(\d+:\d{2})/i);
 
     // This format gives weekend total (SO+NE) but doesn't separate Saturday vs Sunday.
     const missingFields: string[] = [];
@@ -89,6 +101,8 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
     missingFields.push('holidayHours');
     missingFields.push('obstacles');
     missingFields.push('vyrobniPremie');
+    if (!vacation) missingFields.push('vacationHours');
+    if (!restBreak) missingFields.push('restBreakHours');
 
     employees.push({
       fullName: name,
@@ -104,6 +118,8 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
       overtimeHours: overtime25,
       overtimeWeekendHours: overtimeWeekend50,
       safetyBreakHours: safety,
+      vacationHours: vacation,
+      restBreakHours: restBreak,
       obstacles: [],
       vyrobniPremie: null,
       vyrobniPremieEligible: null,

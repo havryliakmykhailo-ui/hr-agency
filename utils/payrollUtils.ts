@@ -5,8 +5,10 @@ export function hoursFieldToFloat(v: unknown): number {
   if (v == null) return 0;
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   if (typeof v === 'string') {
-    const t = v.trim();
+    let t = v.trim();
     if (!t) return 0;
+    // "8 h", "8 hod.", "8hod"
+    t = t.replace(/\s*(h|hod\.?)\s*$/i, '').trim();
     const m = /^(\d+)\s*:\s*(\d{2})$/.exec(t);
     if (m) return Number(m[1]) + Number(m[2]) / 60;
     const n = parseFloat(t.replace(/\s/g, '').replace(',', '.'));

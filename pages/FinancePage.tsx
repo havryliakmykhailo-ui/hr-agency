@@ -18,6 +18,13 @@ import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
 import { parseBremboTimesheetText } from '../utils/bremboTimesheetParser';
 import { matchByNameFuzzy } from '../utils/nameMatching';
+import {
+  vacationHoursFromRecord,
+  restBreakHoursFromRecord,
+  odpoledniHoursFromRecord,
+  safetyBreakHoursFromRecord,
+  nightHoursFromRecord,
+} from '../utils/payrollImportNormalize';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1252,18 +1259,19 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             }
           }
 
+          const recObj = (rec || {}) as Record<string, unknown>;
           const hours =
             hoursFieldToFloat(rec?.totalWorkedHours) || hoursFieldToFloat(rec?.baseHours) || 0;
           const baseHours = hoursFieldToFloat(rec?.baseHours) || 0;
-          const odpoledniHours_14_22 = hoursFieldToFloat(rec?.odpoledniHours_14_22) || 0;
-          const nightHours = hoursFieldToFloat(rec?.nightHours) || 0;
+          const odpoledniHours_14_22 = odpoledniHoursFromRecord(recObj);
+          const nightHours = nightHoursFromRecord(recObj);
           const weekendHours = weekendHoursFromRec(rec as Record<string, unknown> | null);
           const holidayHours = hoursFieldToFloat(rec?.holidayHours) || 0;
           const overtimeHours = hoursFieldToFloat(rec?.overtimeHours) || 0;
           const overtimeWeekendHours = hoursFieldToFloat(rec?.overtimeWeekendHours) || 0;
-          const safetyBreakHours = hoursFieldToFloat(rec?.safetyBreakHours) || 0;
-          const restBreakHours = hoursFieldToFloat(rec?.restBreakHours) || 0;
-          const vacationHours = hoursFieldToFloat(rec?.vacationHours) || 0;
+          const safetyBreakHours = safetyBreakHoursFromRecord(recObj);
+          const restBreakHours = restBreakHoursFromRecord(recObj);
+          const vacationHours = vacationHoursFromRecord(recObj);
           const sickLeaveHours = hoursFieldToFloat(rec?.sickLeaveHours) || 0;
           const prumerVydalek = toNum(rec?.prumerVydalek);
           const premium = toNum(rec?.premium);

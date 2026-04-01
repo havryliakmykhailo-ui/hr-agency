@@ -43,4 +43,6 @@
 
 ## Схема Gemini (timesheet) і чеські підписи
 
-Модель отримує JSON-схему та підказки: `Čerpání dovolené` → `vacationHours`, `Přestávka na odpočinek` → `restBreakHours`, odpolední 14–22 → `odpoledniHours_14_22`, noc → `nightHours`, bezpečnostní přestávka v pauze → `safetyBreakHours`, SO+NE → `weekendHoursTotal` або `saturdayHours`+`sundayHours`, Bonus za nepřetržitý provoz (CZK) → `nepetrzityProvozBonusCzk`. Години можуть бути як `H:MM`, так і десятковим числом (`hoursFieldToFloat` у `utils/payrollUtils.ts`).
+Модель отримує JSON-схему та підказки: `Čerpání dovolené` → `vacationHours`, `Přestávka na odpočinek` → `restBreakHours`, odpolední 14–22 → `odpoledniHours_14_22`, noc → `nightHours`, bezpečnostní přestávka в pauze → `safetyBreakHours`, SO+NE → `weekendHoursTotal` або `saturdayHours`+`sundayHours`, Bonus za nepřetržitý provoz (CZK) → `nepetrzityProvozBonusCzk`. Години можуть бути як `H:MM`, так і десятковим числом (`hoursFieldToFloat` у `utils/payrollUtils.ts`).
+
+Якщо Gemini повертає альтернативні імена полів (`dovolenaHodiny`, `cerpaniDovolena` тощо), **`utils/payrollImportNormalize.ts`** зводить їх до канонічних значень. Для формату Brembo PDF додано regex-витяг `vacationHours` / `restBreakHours` у `utils/bremboTimesheetParser.ts`.

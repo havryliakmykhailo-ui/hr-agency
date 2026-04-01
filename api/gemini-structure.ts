@@ -152,7 +152,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
       'Never invent missing values; use null and list missingFields/missingGlobal.',
       'Hour fields may be "H:MM" strings OR decimal hours as numbers — both are valid.',
       'Czech label → JSON key (timesheet):',
-      'Čerpání dovolené / dovolená hodiny → vacationHours.',
+      'Čerpání dovolené / dovolená hodiny → vacationHours (always fill vacationHours; do not put the only copy under a Czech-only key).',
       'Přestávka na odpočinek (rest break, not safety) → restBreakHours.',
       'Příplatek odpolední / odpolední směna 14:00–22:00 → odpoledniHours_14_22.',
       'Příplatek noc / noční hodiny → nightHours.',
