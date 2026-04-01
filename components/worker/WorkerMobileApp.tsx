@@ -5,7 +5,7 @@ import { IconDocument, IconFactory, IconHousing, IconHome, IconAdvance, IconMess
 import { WorkerDocumentsTab } from '../WorkerDocumentsTab';
 import { InitialForm } from './InitialForm';
 import { WorkerRequestForm, WorkerAdvanceForm } from './WorkerForms';
-import { WorkerChatsView } from './WorkerChatsView';
+import ChatsPage from '../../pages/ChatsPage';
 
 /** Для відображення дат з БД (DATE / ISO) у форматі ДД.ММ.РРРР */
 function formatDateForProfile(d?: string | null): string {
@@ -22,6 +22,7 @@ export const WorkerMobileApp: React.FC<{ user: User, onLogout?: () => void }> = 
   const { updateUser, factories, housing, users, advances, payrolls, workerRequests, addWorkerRequest, requestAdvance, shiftSchedules, workerShiftAccesses, selectWorkerShift, chatMessages, chatGroups } = useStore();
   const user = users.find(u => u.id === initialUser.id) || initialUser;
   const [activeTab, setActiveTab] = useState('HOME');
+  const [lastNonChatTab, setLastNonChatTab] = useState('HOME');
   const [financeSubTab, setFinanceSubTab] = useState<'SALARY' | 'ADVANCES'>('SALARY');
   const [showInitialForm, setShowInitialForm] = useState(!user.phone || user.phone === '');
   const [showRequestForm, setShowRequestForm] = useState(false);
@@ -330,7 +331,16 @@ export const WorkerMobileApp: React.FC<{ user: User, onLogout?: () => void }> = 
           </div>
         );
       case 'CHATS':
-        return <WorkerChatsView user={user} />;
+        // Use the same chat UI as Owner/Coordinator, but inside worker mobile shell.
+        // Render as full-screen overlay so the bottom nav doesn't overlap the input.
+        return (
+          <div className="fixed inset-0 z-[60] bg-white dark:bg-surface-900">
+            <ChatsPage
+              user={user}
+              onExit={() => setActiveTab(lastNonChatTab || 'HOME')}
+            />
+          </div>
+        );
       case 'DOCUMENTS':
         return <WorkerDocumentsTab />;
       case 'PROFILE':
@@ -451,7 +461,12 @@ export const WorkerMobileApp: React.FC<{ user: User, onLogout?: () => void }> = 
             return (
               <button 
                 key={tab.id} 
-                onClick={() => setActiveTab(tab.id as any)} 
+                onClick={() => {
+                  if (tab.id === 'CHATS') {
+                    setLastNonChatTab(activeTab);
+                  }
+                  setActiveTab(tab.id as any);
+                }} 
                 className={`relative flex flex-col items-center justify-center w-12 h-12 transition-all duration-300 ease-out z-10 group ${isActive ? 'glass-nav-active' : ''}`}
               >
                 <div className={`relative transition-all duration-300 ease-out flex items-center justify-center ${isActive ? 'text-surface-900 dark:text-white scale-110' : 'text-surface-400 dark:text-surface-500 group-hover:text-surface-600 dark:group-hover:text-surface-300 scale-100'}`}>

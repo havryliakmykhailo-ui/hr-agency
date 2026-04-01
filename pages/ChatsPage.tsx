@@ -31,7 +31,7 @@ import { FileViewerModal } from '../components/FileViewerModal';
 import { ChatContactsModal } from '../components/ChatContactsModal';
 import { mergePinnedChatUsers } from '../utils/chatContacts';
 
-const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
+const ChatsPage: React.FC<{ user: User; onExit?: () => void }> = ({ user, onExit }) => {
   const { users, factories, chatGroups, chatMessages, addChatMessage, updateChatMessage, createChatGroup, updateChatGroup, markMessagesAsRead, addTask } = useStore();
 
   const handleCreateTask = (msg: ChatMessage) => {
@@ -451,7 +451,19 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
       <div className={`w-full md:w-[420px] 2xl:w-[520px] border-r border-surface-200 dark:border-surface-800 flex flex-col bg-surface-50/50 dark:bg-surface-950/50 shrink-0 ${activeThread ? 'hidden md:flex' : 'flex'}`}>
          <div className="p-4 border-b border-surface-200 dark:border-surface-800 shrink-0 bg-white/50 dark:bg-surface-900/50 backdrop-blur-md">
             <div className="flex justify-between items-center mb-4 gap-2">
-              <h2 className="text-xl font-bold text-surface-900 dark:text-white uppercase tracking-widest">Чати</h2>
+              <div className="flex items-center gap-2 min-w-0">
+                {onExit && (
+                  <button
+                    type="button"
+                    onClick={onExit}
+                    className="md:hidden p-2 -ml-2 text-surface-500 hover:text-brand-600 hover:bg-surface-100 dark:hover:bg-surface-800 rounded-xl transition-colors"
+                    aria-label="Назад"
+                  >
+                    <IconChevronLeft />
+                  </button>
+                )}
+                <h2 className="text-xl font-bold text-surface-900 dark:text-white uppercase tracking-widest truncate">Чати</h2>
+              </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -541,12 +553,23 @@ const ChatsPage: React.FC<{ user: User }> = ({ user }) => {
                    <div className="text-[10px] font-bold uppercase tracking-widest text-surface-500 dark:text-surface-400">{activeThread.role}</div>
                  </div>
               </div>
-              {activeThread.isGroup && (
-                <button onClick={() => openGroupModal(chatGroups.find(g => g.id === activeThread.id))} className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-brand-600 bg-brand-50 px-3 sm:px-4 py-2 rounded-xl border border-brand-100 hover:bg-brand-100 dark:bg-brand-500/10 dark:border-brand-900/30 dark:text-brand-400 dark:hover:bg-brand-500/20 transition-colors shadow-sm">
-                  <span className="hidden sm:inline">Керувати учасниками</span>
-                  <span className="sm:hidden">Керувати</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {onExit && (
+                  <button
+                    type="button"
+                    onClick={onExit}
+                    className="md:hidden px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 border border-surface-200 dark:border-surface-700"
+                  >
+                    Вийти
+                  </button>
+                )}
+                {activeThread.isGroup && (
+                  <button onClick={() => openGroupModal(chatGroups.find(g => g.id === activeThread.id))} className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-brand-600 bg-brand-50 px-3 sm:px-4 py-2 rounded-xl border border-brand-100 hover:bg-brand-100 dark:bg-brand-500/10 dark:border-brand-900/30 dark:text-brand-400 dark:hover:bg-brand-500/20 transition-colors shadow-sm">
+                    <span className="hidden sm:inline">Керувати учасниками</span>
+                    <span className="sm:hidden">Керувати</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Chat Messages */}
