@@ -10,4 +10,8 @@
 
 ## Supabase
 
-Якщо `INSERT` у `payroll_lines` падає на невідомі колонки, виконай SQL з `docs/sql/alter_payroll_lines_import_columns.sql` у проєкті Supabase.
+Додаткові грошові/годинні поля **не обов’язкові** як окремі колонки в `payroll_lines`: вони зберігаються в `payroll_batches.parsedJson.lineExtrasByWorkerId`, а після завантаження з БД зливаються з рядками в пам’яті (`mergePayrollLinesWithBatchExtras`).
+
+У `payrolls` деталі також лежать у `parsedBreakdown`; після перезавантаження сторінки `hydratePayrollFromParsedBreakdown` піднімає їх у поля payroll для картки.
+
+Опційно можна додати колонки в БД і тоді дублювати дані напряму — див. `docs/sql/alter_payroll_lines_import_columns.sql`.

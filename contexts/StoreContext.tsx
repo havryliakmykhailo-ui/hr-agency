@@ -18,7 +18,7 @@ import { useHousingActions } from './store/useHousingActions';
 import { usePayrollActions } from './store/usePayrollActions';
 import { useFactoryActions } from './store/useFactoryActions';
 import { useOtherActions } from './store/useOtherActions';
-import { mergeFactories } from './store/mergeRemoteState';
+import { mergeFactories, mergePayrollLinesWithBatchExtras, hydratePayrollFromParsedBreakdown } from './store/mergeRemoteState';
 
 /** Якщо fetch users повернув порожньо або ще не містить залогіненого профілю — додаємо currentUser (критично для WORKER і updateUser). */
 function mergeUsersWithCurrentUser(fetched: User[], currentUser: User | null): User[] {
@@ -85,8 +85,10 @@ export const StoreProvider: React.FC<{
         const chatMessages = chatMessagesRes.status === 'fulfilled' ? chatMessagesRes.value : [];
         const chatGroups = chatGroupsRes.status === 'fulfilled' ? chatGroupsRes.value : [];
         const payrollBatches = payrollBatchesRes.status === 'fulfilled' ? payrollBatchesRes.value : [];
-        const payrollLines = payrollLinesRes.status === 'fulfilled' ? payrollLinesRes.value : [];
-        const payrolls = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
+        const payrollLinesRaw = payrollLinesRes.status === 'fulfilled' ? payrollLinesRes.value : [];
+        const payrollLines = mergePayrollLinesWithBatchExtras(payrollLinesRaw, payrollBatches);
+        const payrollsRaw = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
+        const payrolls = hydratePayrollFromParsedBreakdown(payrollsRaw);
         const appState = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
 
         setState(prev => ({

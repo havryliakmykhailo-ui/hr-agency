@@ -176,13 +176,29 @@ export const usePayrollActions = (
 
   const addPayrollBatch = useCallback(async (batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => {
     const roleUploaded = currentUser?.role || undefined;
+    const lineExtrasByWorkerId: Record<string, Record<string, unknown>> = {};
+    (lines || []).forEach((l) => {
+      lineExtrasByWorkerId[l.workerId] = {
+        prumerVydalek: (l as any).prumerVydalek,
+        vacationHours: (l as any).vacationHours,
+        sickLeaveHours: (l as any).sickLeaveHours,
+        premium: (l as any).premium,
+        bonuses: (l as any).bonuses,
+        housingCompensation: (l as any).housingCompensation,
+        otherBonuses: (l as any).otherBonuses,
+      };
+    });
+
     const toInsertBatch = {
       month: batch.month,
       factoryId: batch.factoryId ?? null,
       fileUrl: batch.fileUrl,
       uploadedBy: batch.uploadedBy ?? currentUser?.id ?? null,
       roleUploaded: roleUploaded ?? null,
-      parsedJson: (batch as any).parsedJson ?? null,
+      parsedJson: {
+        ...((batch as any).parsedJson && typeof (batch as any).parsedJson === 'object' ? (batch as any).parsedJson : {}),
+        lineExtrasByWorkerId,
+      },
       status: 'DRAFT',
     };
 
@@ -238,11 +254,27 @@ export const usePayrollActions = (
       throw new Error(lErr.message || 'Не вдалося зберегти рядки відомості у Supabase');
     }
 
+    const srcByWorker = new Map((lines || []).map((l) => [l.workerId, l]));
+    const mergedLines = ((insertedLines as any) || []).map((row: any) => {
+      const src = srcByWorker.get(row.workerId);
+      if (!src) return row;
+      return {
+        ...row,
+        prumerVydalek: (src as any).prumerVydalek,
+        vacationHours: (src as any).vacationHours,
+        sickLeaveHours: (src as any).sickLeaveHours,
+        premium: (src as any).premium,
+        bonuses: (src as any).bonuses,
+        housingCompensation: (src as any).housingCompensation,
+        otherBonuses: (src as any).otherBonuses,
+      };
+    });
+
     addAuditLog('CREATE', 'Зарплати', `Завантажено відомість\nМісяць: ${batch.month}`);
     setState(prev => ({
       ...prev,
       payrollBatches: [insertedBatch as any, ...prev.payrollBatches],
-      payrollLines: [...prev.payrollLines, ...((insertedLines as any) || [])]
+      payrollLines: [...prev.payrollLines, ...mergedLines]
     }));
   }, [setState, addAuditLog, currentUser]);
 
@@ -307,6 +339,8 @@ export const usePayrollActions = (
 
     for (const line of lines) {
       const parsedBreakdown = parsedBreakdownFromLine(line);
+      // Тільки поля, які з великою ймовірністю є в таблиці `payrolls`; решта — у `parsedBreakdown`
+      // (щоб upsert не падав, якщо колонок ще немає у конкретному проєкті Supabase).
       const payrollRow = {
         workerId: line.workerId,
         factoryId: batch.factoryId ?? null,
@@ -320,13 +354,6 @@ export const usePayrollActions = (
         weekendHours: (line as any).weekendHours ?? null,
         holidayHours: (line as any).holidayHours ?? null,
         overtimeHours: (line as any).overtimeHours ?? null,
-        vacationHours: (line as any).vacationHours ?? null,
-        sickLeaveHours: (line as any).sickLeaveHours ?? null,
-        prumerVydalek: (line as any).prumerVydalek ?? null,
-        premium: (line as any).premium ?? null,
-        bonus: (line as any).bonuses ?? null,
-        housingCompensation: (line as any).housingCompensation ?? null,
-        otherBonuses: (line as any).otherBonuses ?? null,
         parsedBreakdown,
         status: 'PAID',
         importedFrom: 'batch',
