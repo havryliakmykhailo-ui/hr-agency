@@ -1151,11 +1151,20 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // - Otherwise, send extracted text/tables to Gemini for structuring.
         // - If parsing produced no text (e.g. scanned PDF), fall back to multimodal OCR endpoint.
         let structured: { employees?: any[]; missingGlobal?: string[] } | null = null;
+        const normForDetect = (s: string) =>
+          (s || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/\p{Diacritic}+/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const tDetect = typeof parsedFile.text === 'string' ? normForDetect(parsedFile.text) : '';
+        // Some PDF extractors (esp. mobile Safari) drop Czech diacritics; detect both variants.
         const isBremboTimesheet =
-          typeof parsedFile.text === 'string' &&
-          /Pracovní list zaměstnance/i.test(parsedFile.text) &&
-          /Celková odpracovaná doba/i.test(parsedFile.text) &&
-          /Příplatek (odpolední|noc)/i.test(parsedFile.text);
+          !!tDetect &&
+          /pracovni list zamestnance/i.test(tDetect) &&
+          /celkova odpracovana doba/i.test(tDetect) &&
+          /priplatek (odpoledni|noc)/i.test(tDetect);
 
         if (isBremboTimesheet) {
           const local = parseBremboTimesheetText(parsedFile.text);
