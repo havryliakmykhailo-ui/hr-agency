@@ -914,25 +914,25 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
 
   return (
     <>
-      <div className="space-y-6 animate-fade-in-up pb-12">
-        <div>
-          <h1 className="text-3xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Налаштування Доступів</h1>
+      <div className="space-y-6 animate-fade-in-up pb-12 w-full min-w-0 max-w-full overflow-x-hidden">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-surface-900 dark:text-white uppercase tracking-tight leading-tight break-words">Налаштування Доступів</h1>
         <p className="text-sm font-bold text-surface-500 dark:text-surface-400 mt-1 uppercase tracking-widest">Управління доступом працівників до додатку</p>
       </div>
 
-      <div className="flex border-b border-surface-200 dark:border-surface-800 overflow-x-auto custom-scrollbar">
-         <button onClick={() => setActiveTab('LINKS')} className={`py-3 px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap ${activeTab === 'LINKS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
+      <div className="flex border-b border-surface-200 dark:border-surface-800 overflow-x-auto custom-scrollbar snap-x snap-mandatory -mx-1 px-1 sm:mx-0 sm:px-0">
+         <button onClick={() => setActiveTab('LINKS')} className={`py-3 px-3 sm:px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap shrink-0 snap-start ${activeTab === 'LINKS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
            Посилання працівників
          </button>
-         <button onClick={() => setActiveTab('ACCESS')} className={`py-3 px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap ${activeTab === 'ACCESS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
+         <button onClick={() => setActiveTab('ACCESS')} className={`py-3 px-3 sm:px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap shrink-0 snap-start ${activeTab === 'ACCESS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
            Доступи працівників
          </button>
          {user.role === 'OWNER' && (
            <>
-             <button onClick={() => setActiveTab('COORD_LINKS')} className={`py-3 px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap ${activeTab === 'COORD_LINKS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
+             <button onClick={() => setActiveTab('COORD_LINKS')} className={`py-3 px-3 sm:px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap shrink-0 snap-start ${activeTab === 'COORD_LINKS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
                Посилання координаторів
              </button>
-             <button onClick={() => setActiveTab('COORD_ACCESS')} className={`py-3 px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap ${activeTab === 'COORD_ACCESS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
+             <button onClick={() => setActiveTab('COORD_ACCESS')} className={`py-3 px-3 sm:px-6 text-xs font-black uppercase tracking-widest transition-colors border-b-2 whitespace-nowrap shrink-0 snap-start ${activeTab === 'COORD_ACCESS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}>
                Доступи координаторів
              </button>
            </>
@@ -1372,11 +1372,11 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
       )}
 
       {activeTab === 'COORD_LINKS' && user.role === 'OWNER' && (
-        <div className="premium-card p-4 sm:p-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight">Посилання для координаторів</h2>
-              <p className="text-xs font-bold text-surface-500 mt-1">Спочатку оберіть завод — новий координатор отримає його в профілі після реєстрації</p>
+        <div className="premium-card p-4 sm:p-6 w-full min-w-0 max-w-full overflow-hidden">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6 min-w-0">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-black text-surface-900 dark:text-white uppercase tracking-tight leading-tight break-words">Посилання для координаторів</h2>
+              <p className="text-xs font-bold text-surface-500 mt-1 break-words">Спочатку оберіть завод — новий координатор отримає його в профілі після реєстрації</p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end w-full lg:w-auto min-w-0">
               <div className="space-y-1 w-full sm:min-w-[220px] min-w-0">
@@ -1468,8 +1468,72 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
       )}
 
       {activeTab === 'COORD_ACCESS' && user.role === 'OWNER' && (
-        <div className="premium-card overflow-hidden">
-          <div className="overflow-x-auto custom-scrollbar">
+        <div className="premium-card overflow-hidden w-full min-w-0 max-w-full">
+          <div className="md:hidden p-4 space-y-3 pb-24">
+            {users
+              .filter(u => u.role === 'COORDINATOR')
+              .map(coord => {
+                const isBlocked = coord.accessStatus === 'BLOCKED';
+                const assignedFactories = factories.filter(f => f.coordinatorId === coord.id || f.coordinatorIds?.includes(coord.id));
+                const assignedHousing = housing.filter(h => h.coordinatorId === coord.id);
+                return (
+                  <div
+                    key={coord.id}
+                    className="bg-white/70 dark:bg-surface-900/40 border border-surface-200 dark:border-surface-800 rounded-2xl p-4 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-3 min-w-0">
+                      <div className="min-w-0">
+                        <div className="font-black text-surface-900 dark:text-white text-sm break-words">{coord.name}</div>
+                        <div className="text-[10px] font-bold text-surface-500 mt-1 break-all">{coord.email}</div>
+                        <div className="text-[10px] font-bold text-surface-500 mt-0.5">{coord.phone || '—'}</div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-1 rounded text-[9px] font-black uppercase tracking-widest border ${
+                          isBlocked
+                            ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400 border-red-200 dark:border-red-500/30'
+                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                        }`}
+                      >
+                        {isBlocked ? 'Заблокований' : 'Активний'}
+                      </span>
+                    </div>
+                    <div className="mt-3 text-xs font-bold text-surface-600 dark:text-surface-300">
+                      Заводів: {assignedFactories.length} · Житла: {assignedHousing.length}
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 gap-2">
+                      <button
+                        onClick={() => setAssignModalCoord(coord)}
+                        className="w-full px-4 py-3 bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400 text-[10px] font-black uppercase tracking-widest rounded-xl shadow-sm border border-brand-100 dark:border-brand-500/30"
+                      >
+                        Призначення
+                      </button>
+                      <button
+                        onClick={() => toggleWorkerAccess(coord.id)}
+                        className={`w-full px-4 py-3 text-[10px] font-black uppercase tracking-widest rounded-xl shadow-sm border ${
+                          isBlocked
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                            : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                        }`}
+                      >
+                        {isBlocked ? 'Розблокувати' : 'Заблокувати'}
+                      </button>
+                      <button
+                        onClick={() => setCoordToDelete(coord.id)}
+                        className="w-full px-4 py-3 bg-red-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-700"
+                      >
+                        Видалити
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            {users.filter(u => u.role === 'COORDINATOR').length === 0 && (
+              <div className="p-8 text-center text-surface-500 font-bold uppercase tracking-widest text-xs">
+                Немає координаторів
+              </div>
+            )}
+          </div>
+          <div className="hidden md:block overflow-x-auto custom-scrollbar">
             <table className="w-full text-left text-sm whitespace-nowrap">
               <thead className="bg-surface-50 dark:bg-surface-800/50 border-b border-surface-200 dark:border-surface-800">
                 <tr>
@@ -1660,37 +1724,37 @@ const AdminPage: React.FC<{ user: User; initialTab?: string }> = ({ user, initia
   }
 
   return (
-    <div className="space-y-6 animate-fade-in-up pb-12 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
-        <div>
-          <h1 className="text-4xl font-extrabold text-surface-900 dark:text-white tracking-tight uppercase">Контроль та Налаштування</h1>
+    <div className="space-y-6 animate-fade-in-up pb-12 relative w-full min-w-0 max-w-full overflow-x-hidden">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 min-w-0">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-surface-900 dark:text-white tracking-tight uppercase leading-tight break-words">Контроль та Налаштування</h1>
           <p className="text-sm text-surface-500 dark:text-surface-400 mt-1 font-semibold">Управління системою, аудит та безпека</p>
         </div>
       </div>
 
-      <div className="flex space-x-2 border-b border-surface-200 dark:border-surface-800 overflow-x-auto custom-scrollbar pb-1">
+      <div className="flex space-x-2 border-b border-surface-200 dark:border-surface-800 overflow-x-auto custom-scrollbar pb-1 -mx-1 px-1 sm:mx-0 sm:px-0 snap-x snap-mandatory">
         <button 
-          className={`py-3 px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${tab === 'AUDIT' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
+          className={`py-3 px-3 sm:px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 snap-start ${tab === 'AUDIT' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
           onClick={() => setTab('AUDIT')}
         >
           Аудит
         </button>
         {user.role === 'OWNER' && (
           <button 
-            className={`py-3 px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${tab === 'BLACKLIST' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
+            className={`py-3 px-3 sm:px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 snap-start ${tab === 'BLACKLIST' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
             onClick={() => setTab('BLACKLIST')}
           >
             Чорний список
           </button>
         )}
         <button 
-          className={`py-3 px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${tab === 'KB' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
+          className={`py-3 px-3 sm:px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 snap-start ${tab === 'KB' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
           onClick={() => setTab('KB')}
         >
           Шаблони AI
         </button>
         <button 
-          className={`py-3 px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${tab === 'SETTINGS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
+          className={`py-3 px-3 sm:px-4 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 snap-start ${tab === 'SETTINGS' ? 'border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200'}`}
           onClick={() => setTab('SETTINGS')}
         >
           Налаштування
