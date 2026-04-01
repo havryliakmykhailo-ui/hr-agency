@@ -1,5 +1,30 @@
 # Імпорт зарплати: поля з файлу → рядок відомості → payroll
 
+## Окремий промпт для кожного заводу
+
+- Текст зберігається в **`factories.factoryModelConfig`** (поле **`importTemplate`** у JSON), тобто **у кожного заводу свій** набір правил і формулювань.
+- При імпорті в **Фінанси → Завантажити** використовується завод, обраний у вікні (**`uploadFactory`**), а не глобальний промпт.
+- Якщо `importTemplate` порожній, спрацьовує зворотна сумісність: підставляються застарілі `conditions` + `logic` з того ж об’єкта.
+
+## Перевірка колонок БД (MCP, проєкт agency-erp)
+
+Нижче — зіставлення з тим, що реально пишуть `addPayrollBatch` / `applyPayrollBatch`.
+
+### `payroll_lines` — колонки в БД покривають `INSERT`
+
+У коді в таблицю потрапляють лише:  
+`batchId`, `workerId`, `workerName`, `gross`, `net`, `hours`, `rate`, `bonuses`, `deductions`, `detectedAdvancesTotal`, `matchedConfidence`, `status`, `notes`, `baseHours`, `odpoledniHours_14_22`, `nightHours`, `weekendHours`, `holidayHours`, `overtimeHours`, `overtimeWeekendHours`, `safetyBreakHours`, `obstaclesJson`, `vyrobniPremie`, `vyrobniPremieEligible`, `missingFields` — **усі наявні в схемі**.
+
+Поля на кшталт `prumerVydalek`, `vacationHours`, `restBreakHours`, `housingCompensation` тощо **не дублюються колонками** в `payroll_lines`; вони лежать у **`payroll_batches.parsedJson.lineExtrasByWorkerId`** і після `SELECT` зливаються в пам’яті.
+
+### `payrolls` — `upsert` узгоджений з колонками
+
+Використовуються: `workerId`, `factoryId`, `month`, `workedHours`, `hourlyRate`, `baseSalary`, `advanceDeductions`, `netPay`, `nightHours`, `weekendHours`, `holidayHours`, `overtimeHours`, `vacationHours`, `sickLeaveHours`, `prumerVydalek`, `premium`, `bonus`, `housingCompensation`, `otherBonuses`, `parsedBreakdown`, `status`, `importedFrom` — **усі присутні в таблиці** (повний перелік колонок ширший; зайвих ключів у payload немає).
+
+### `payroll_batches`
+
+`parsedJson` (jsonb) — для `lineExtrasByWorkerId` та метаданих імпорту.
+
 ## Що змінено
 
 1. **API `gemini-structure`** — у схему JSON для режиму `timesheet` додано поля: `weekendHoursTotal`, `vacationHours`, `sickLeaveHours`, `prumerVydalek`, `premium`, `bonus`, `housingCompensation`, `otherBonuses`, плюс інструкція моделі заповнювати їх з документа.

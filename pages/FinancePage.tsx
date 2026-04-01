@@ -1130,8 +1130,9 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
       try {
         const runId = `ts_${uploadFactory}_${uploadMonth}_${Date.now()}`;
         const factory = factories.find(f => f.id === uploadFactory) || null;
-        // Single source of truth: one factory prompt (import + extraction + calculation rules) stored in importTemplate.
-        // Back-compat: if empty, fall back to legacy conditions/logic so old factories still work.
+        // Промпт завжди з обраного заводу (`uploadFactory` → `factories.factoryModelConfig.importTemplate`).
+        // У кожного заводу свій текст; інші заводи на імпорт не впливають.
+        // Back-compat: якщо importTemplate порожній — старі conditions/logic.
         const factoryPrompt =
           (factory?.factoryModelConfig?.importTemplate || '').trim() ||
           [
