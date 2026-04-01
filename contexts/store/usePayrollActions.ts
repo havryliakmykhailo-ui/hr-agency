@@ -210,6 +210,18 @@ export const usePayrollActions = (
       matchedConfidence: l.matchedConfidence ?? null,
       status: l.status ?? 'UNMATCHED',
       notes: l.notes ?? null,
+      baseHours: (l as any).baseHours ?? null,
+      odpoledniHours_14_22: (l as any).odpoledniHours_14_22 ?? null,
+      nightHours: (l as any).nightHours ?? null,
+      weekendHours: (l as any).weekendHours ?? null,
+      holidayHours: (l as any).holidayHours ?? null,
+      overtimeHours: (l as any).overtimeHours ?? null,
+      overtimeWeekendHours: (l as any).overtimeWeekendHours ?? null,
+      safetyBreakHours: (l as any).safetyBreakHours ?? null,
+      obstaclesJson: (l as any).obstaclesJson ?? null,
+      vyrobniPremie: (l as any).vyrobniPremie ?? null,
+      vyrobniPremieEligible: (l as any).vyrobniPremieEligible ?? null,
+      missingFields: (l as any).missingFields ?? null,
     }));
 
     const { data: insertedLines, error: lErr } = await supabase
@@ -266,6 +278,20 @@ export const usePayrollActions = (
     }
 
     for (const line of lines) {
+      const parsedBreakdown = {
+        baseHours: (line as any).baseHours ?? null,
+        odpoledniHours_14_22: (line as any).odpoledniHours_14_22 ?? null,
+        nightHours: (line as any).nightHours ?? null,
+        weekendHours: (line as any).weekendHours ?? null,
+        holidayHours: (line as any).holidayHours ?? null,
+        overtimeHours: (line as any).overtimeHours ?? null,
+        overtimeWeekendHours: (line as any).overtimeWeekendHours ?? null,
+        safetyBreakHours: (line as any).safetyBreakHours ?? null,
+        obstacles: (line as any).obstaclesJson ?? null,
+        vyrobniPremie: (line as any).vyrobniPremie ?? null,
+        vyrobniPremieEligible: (line as any).vyrobniPremieEligible ?? null,
+        missingFields: (line as any).missingFields ?? null,
+      };
       const payrollRow = {
         workerId: line.workerId,
         factoryId: batch.factoryId ?? null,
@@ -275,6 +301,12 @@ export const usePayrollActions = (
         baseSalary: (line.hours || 0) * (line.rate || 0),
         advanceDeductions: line.detectedAdvancesTotal || 0,
         netPay: line.net,
+        nightHours: (line as any).nightHours ?? null,
+        weekendHours: (line as any).weekendHours ?? null,
+        holidayHours: (line as any).holidayHours ?? null,
+        overtimeHours: (line as any).overtimeHours ?? null,
+        bonus: (line as any).odpoledniHours_14_22 ? ((line as any).odpoledniHours_14_22 * 7) : null,
+        parsedBreakdown,
         status: 'PAID',
         importedFrom: 'batch',
       };

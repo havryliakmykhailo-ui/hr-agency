@@ -222,6 +222,18 @@ export interface PayrollLine {
   matchedConfidence?: number;
   status?: 'MATCHED' | 'UNMATCHED' | 'CONFIRMED';
   notes?: string;
+  baseHours?: number;
+  odpoledniHours_14_22?: number;
+  nightHours?: number;
+  weekendHours?: number;
+  holidayHours?: number;
+  overtimeHours?: number;
+  overtimeWeekendHours?: number;
+  safetyBreakHours?: number;
+  obstaclesJson?: any;
+  vyrobniPremie?: number;
+  vyrobniPremieEligible?: boolean;
+  missingFields?: string[];
 }
 
 export interface Task {
@@ -324,6 +336,7 @@ export interface Payroll {
   qrCodeUrl?: string;
   importedFrom?: string;
   templateId?: string;
+  parsedBreakdown?: any;
 }
 
 export interface PayrollCoefficient {

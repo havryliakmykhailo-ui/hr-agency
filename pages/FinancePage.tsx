@@ -1226,6 +1226,14 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           }
 
           const hours = toHoursFloat(rec?.totalWorkedHours) || toHoursFloat(rec?.baseHours) || 0;
+          const baseHours = toHoursFloat(rec?.baseHours) || 0;
+          const odpoledniHours_14_22 = toHoursFloat(rec?.odpoledniHours_14_22) || 0;
+          const nightHours = toHoursFloat(rec?.nightHours) || 0;
+          const weekendHours = toHoursFloat(rec?.saturdayHours) || toHoursFloat(rec?.weekendHoursTotal) || 0;
+          const holidayHours = toHoursFloat(rec?.holidayHours) || 0;
+          const overtimeHours = toHoursFloat(rec?.overtimeHours) || 0;
+          const overtimeWeekendHours = toHoursFloat(rec?.overtimeWeekendHours) || 0;
+          const safetyBreakHours = toHoursFloat(rec?.safetyBreakHours) || 0;
           const rate = w.hourlyRate || 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
@@ -1243,7 +1251,28 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
               ? `Потрібна перевірка зіставлення (confidence=${matchedConfidence.toFixed(2)}).`
               : undefined;
 
-          return { workerId: w.id, net, hours, rate, detectedAdvancesTotal, matchedConfidence, status, notes };
+          return {
+            workerId: w.id,
+            net,
+            hours,
+            rate,
+            detectedAdvancesTotal,
+            matchedConfidence,
+            status,
+            notes,
+            baseHours,
+            odpoledniHours_14_22,
+            nightHours,
+            weekendHours,
+            holidayHours,
+            overtimeHours,
+            overtimeWeekendHours,
+            safetyBreakHours,
+            obstaclesJson: rec?.obstacles ?? null,
+            vyrobniPremie: typeof rec?.vyrobniPremie === 'number' ? rec.vyrobniPremie : null,
+            vyrobniPremieEligible: typeof rec?.vyrobniPremieEligible === 'boolean' ? rec.vyrobniPremieEligible : null,
+            missingFields: Array.isArray(rec?.missingFields) ? rec.missingFields : undefined,
+          };
         });
 
         await addPayrollBatch(
