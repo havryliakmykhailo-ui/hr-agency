@@ -943,7 +943,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
         <div className="space-y-6">
           {/* Quick Invite Section */}
           {user.role === 'OWNER' && (
-            <div className="premium-card p-6 border-brand-200 dark:border-brand-500/30 bg-brand-50/30 dark:bg-brand-500/5">
+            <div className="premium-card p-4 sm:p-6 border-brand-200 dark:border-brand-500/30 bg-brand-50/30 dark:bg-brand-500/5">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
                   <IconUsers />
@@ -957,18 +957,18 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Роль користувача</label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <button 
                       type="button"
                       onClick={() => { setQuickInviteRole('WORKER'); setQuickInviteHousing(undefined); }}
-                      className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border ${quickInviteRole === 'WORKER' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
+                      className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border w-full ${quickInviteRole === 'WORKER' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
                     >
                       Працівник
                     </button>
                     <button 
                       type="button"
                       onClick={() => { setQuickInviteRole('COORDINATOR'); setQuickInviteHousing(undefined); }}
-                      className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border ${quickInviteRole === 'COORDINATOR' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
+                      className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border w-full ${quickInviteRole === 'COORDINATOR' ? 'bg-brand-600 text-white border-brand-600 shadow-md' : 'bg-white dark:bg-surface-800 text-surface-600 border-surface-200 dark:border-surface-700 hover:border-brand-300'}`}
                     >
                       Координатор
                     </button>
@@ -993,7 +993,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
               </div>
 
               {quickInviteRole === 'WORKER' && (
-                <div className="mt-4 max-w-md space-y-2">
+                <div className="mt-4 space-y-2 w-full max-w-none">
                   <label className="text-[10px] font-black uppercase tracking-widest text-surface-500 ml-1">Житло (опціонально)</label>
                   <select
                     className="w-full bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-brand-500 text-surface-900 dark:text-white"
@@ -1010,7 +1010,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                 </div>
               )}
 
-              <div className="mt-6 flex flex-wrap gap-4 items-center">
+              <div className="mt-6 flex flex-col sm:flex-row gap-3 sm:items-center">
                 <button 
                   type="button"
                   onClick={() => {
@@ -1029,7 +1029,7 @@ const SettingsModule: React.FC<{ user: User }> = ({ user }) => {
                       if (ok) toast.success('Посилання згенеровано');
                     });
                   }}
-                  className="bg-surface-900 dark:bg-brand-600 text-white py-3.5 px-8 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95"
+                  className="bg-surface-900 dark:bg-brand-600 text-white py-3.5 px-6 sm:px-8 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95 w-full sm:w-auto"
                 >
                   Згенерувати посилання
                 </button>
