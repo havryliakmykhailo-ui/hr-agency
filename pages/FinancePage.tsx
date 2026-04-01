@@ -17,6 +17,7 @@ import { generatePayrollPDF } from '../utils/pdfUtils';
 import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
 import { parseBremboTimesheetText } from '../utils/bremboTimesheetParser';
+import { matchByNameFuzzy } from '../utils/nameMatching';
 
 const getStatusLabel = (status: string) => {
   switch (status) {
@@ -1208,7 +1209,22 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         };
 
         const newLines: Omit<PayrollLine, 'id' | 'batchId'>[] = factoryWorkers.map(w => {
-          const rec = byName.get(normalize(w.name)) || null;
+          let rec = byName.get(normalize(w.name)) || null;
+          let matchedConfidence: number | undefined = rec ? 1 : undefined;
+
+          // Fuzzy fallback: match by similar full name when exact normalized key fails.
+          if (!rec && employees.length) {
+            const m = matchByNameFuzzy(w.name, employees, (e) => String(e?.fullName || ''));
+            if (m.best && m.confidence >= 0.78) {
+              rec = m.best;
+              matchedConfidence = m.confidence;
+            } else if (m.best) {
+              // low-confidence match: keep record but mark for review instead of silently zeroing hours
+              rec = m.best;
+              matchedConfidence = m.confidence;
+            }
+          }
+
           const hours = toHoursFloat(rec?.totalWorkedHours) || toHoursFloat(rec?.baseHours) || 0;
           const rate = w.hourlyRate || 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
@@ -1216,7 +1232,18 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           // IMPORTANT: do not create advances here; only pass detected total if file explicitly contains it
           const detectedAdvancesTotal = 0;
 
-          return { workerId: w.id, net, hours, rate, detectedAdvancesTotal };
+          const status = matchedConfidence == null
+            ? 'UNMATCHED'
+            : matchedConfidence >= 0.9
+              ? 'MATCHED'
+              : 'UNMATCHED';
+
+          const notes =
+            matchedConfidence != null && matchedConfidence < 0.9
+              ? `Потрібна перевірка зіставлення (confidence=${matchedConfidence.toFixed(2)}).`
+              : undefined;
+
+          return { workerId: w.id, net, hours, rate, detectedAdvancesTotal, matchedConfidence, status, notes };
         });
 
         addPayrollBatch(
