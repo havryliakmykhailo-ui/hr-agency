@@ -210,44 +210,71 @@ export const usePayrollActions = (
       .select('*')
       .single();
     if (bErr || !insertedBatch) {
-      throw new Error(bErr?.message || 'Не вдалося зберегти відомість у Supabase');
+      const m = bErr?.message || 'Не вдалося зберегти відомість у Supabase';
+      if (/row-level security|RLS|42501|permission denied/i.test(m)) {
+        throw new Error(
+          `${m}\n\nДоступ: імпорт відомості дозволений лише власнику або координатору з правами на цей завод.`
+        );
+      }
+      throw new Error(m);
     }
 
     const batchId = (insertedBatch as any).id as string;
-    const rowsToInsert = (lines || []).map((l) => ({
-      batchId,
-      workerId: l.workerId,
-      workerName: l.workerName ?? null,
-      gross: l.gross ?? null,
-      net: l.net,
-      hours: l.hours ?? null,
-      rate: l.rate ?? null,
-      bonuses: l.bonuses ?? null,
-      deductions: l.deductions ?? null,
-      detectedAdvancesTotal: l.detectedAdvancesTotal ?? null,
-      matchedConfidence: l.matchedConfidence ?? null,
-      status: l.status ?? 'UNMATCHED',
-      notes: l.notes ?? null,
-      baseHours: (l as any).baseHours ?? null,
-      odpoledniHours_14_22: (l as any).odpoledniHours_14_22 ?? null,
-      nightHours: (l as any).nightHours ?? null,
-      weekendHours: (l as any).weekendHours ?? null,
-      holidayHours: (l as any).holidayHours ?? null,
-      overtimeHours: (l as any).overtimeHours ?? null,
-      overtimeWeekendHours: (l as any).overtimeWeekendHours ?? null,
-      safetyBreakHours: (l as any).safetyBreakHours ?? null,
-      obstaclesJson: (l as any).obstaclesJson ?? null,
-      vyrobniPremie: (l as any).vyrobniPremie ?? null,
-      vyrobniPremieEligible: (l as any).vyrobniPremieEligible ?? null,
-      missingFields: (l as any).missingFields ?? null,
-    }));
+    const rowsToInsert = (lines || []).map((l) => {
+      const raw = l as any;
+      let missingFields: string[] | null = null;
+      if (Array.isArray(raw.missingFields)) {
+        const mf = raw.missingFields.map((x: unknown) => String(x)).filter(Boolean);
+        missingFields = mf.length ? mf : null;
+      }
+      let obstaclesJson: unknown = raw.obstaclesJson ?? null;
+      if (obstaclesJson != null && typeof obstaclesJson !== 'object') obstaclesJson = null;
+
+      let vyrobniPremieEligible: boolean | null = null;
+      const pe = raw.vyrobniPremieEligible;
+      if (typeof pe === 'boolean') vyrobniPremieEligible = pe;
+      else if (pe === 'true' || pe === true) vyrobniPremieEligible = true;
+      else if (pe === 'false' || pe === false) vyrobniPremieEligible = false;
+
+      return {
+        batchId,
+        workerId: l.workerId,
+        workerName: l.workerName ?? null,
+        gross: l.gross ?? null,
+        net: l.net,
+        hours: l.hours ?? null,
+        rate: l.rate ?? null,
+        bonuses: l.bonuses ?? null,
+        deductions: l.deductions ?? null,
+        detectedAdvancesTotal: l.detectedAdvancesTotal ?? null,
+        matchedConfidence: l.matchedConfidence ?? null,
+        status: l.status ?? 'UNMATCHED',
+        notes: l.notes ?? null,
+        baseHours: raw.baseHours ?? null,
+        odpoledniHours_14_22: raw.odpoledniHours_14_22 ?? null,
+        nightHours: raw.nightHours ?? null,
+        weekendHours: raw.weekendHours ?? null,
+        holidayHours: raw.holidayHours ?? null,
+        overtimeHours: raw.overtimeHours ?? null,
+        overtimeWeekendHours: raw.overtimeWeekendHours ?? null,
+        safetyBreakHours: raw.safetyBreakHours ?? null,
+        obstaclesJson,
+        vyrobniPremie: raw.vyrobniPremie ?? null,
+        vyrobniPremieEligible,
+        missingFields,
+      };
+    });
 
     const { data: insertedLines, error: lErr } = await supabase
       .from('payroll_lines')
       .insert(rowsToInsert)
       .select('*');
     if (lErr) {
-      throw new Error(lErr.message || 'Не вдалося зберегти рядки відомості у Supabase');
+      const m = lErr.message || 'Не вдалося зберегти рядки відомості у Supabase';
+      if (/row-level security|RLS|42501|permission denied/i.test(m)) {
+        throw new Error(`${m}\n\nПеревірте доступ до заводу та працівників (RLS).`);
+      }
+      throw new Error(m);
     }
 
     const srcByWorker = new Map((lines || []).map((l) => [l.workerId, l]));

@@ -1063,6 +1063,14 @@ const PayrollCard: React.FC<{
   );
 };
 
+function formatPayrollImportError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (/violates row-level security|row-level security|RLS|42501|permission denied|policy/i.test(raw)) {
+    return `${raw}\n\nЯкщо ви координатор: імпорт у БД дозволений лише для заводів, де ви призначені координатором. Оберіть потрібний завод у списку (не всі заводи в системі).`;
+  }
+  return raw;
+}
+
 const QRImage: React.FC<{ text: string; className?: string }> = ({ text, className }) => {
   const [url, setUrl] = useState<string>('');
   useEffect(() => {
@@ -1125,9 +1133,30 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [payrollBatches, user, factories, factoryFilter]);
 
+  const factoriesForUpload = React.useMemo(() => {
+    if (user.role === 'OWNER') return factories;
+    if (user.role === 'COORDINATOR') {
+      return factories.filter(
+        (f) => f.coordinatorId === user.id || f.coordinatorIds?.includes(user.id)
+      );
+    }
+    return [];
+  }, [factories, user]);
+
+  useEffect(() => {
+    if (!showUploadModal) return;
+    if (uploadFactory && !factoriesForUpload.some((f) => f.id === uploadFactory)) {
+      setUploadFactory('');
+    }
+  }, [showUploadModal, uploadFactory, factoriesForUpload]);
+
   const handleUploadSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile || !uploadFactory) return;
+    if (user.role === 'COORDINATOR' && !factoriesForUpload.some((f) => f.id === uploadFactory)) {
+      alert('Оберіть завод, доступний для вашого профілю координатора.');
+      return;
+    }
 
     setIsUploading(true);
     // #region agent log
@@ -1342,7 +1371,7 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
       } catch (err) {
         console.error('Payroll import parse failed:', err);
         setIsUploading(false);
-        const msg = err instanceof Error ? err.message : String(err || 'Unknown error');
+        const msg = formatPayrollImportError(err);
         alert(`Не вдалося обробити файл імпорту.\n\n${msg}`);
       }
     })();
@@ -1659,8 +1688,17 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                      <label className="text-[10px] font-black uppercase tracking-widest text-surface-500">Завод *</label>
                      <select required value={uploadFactory} onChange={e => setUploadFactory(e.target.value)} className="w-full mt-1 bg-surface-50 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-brand-500 text-surface-900 dark:text-white">
                        <option value="" disabled>Оберіть завод...</option>
-                       {factories.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                       {factoriesForUpload.map((f) => (
+                         <option key={f.id} value={f.id}>
+                           {f.name}
+                         </option>
+                       ))}
                      </select>
+                     {user.role === 'COORDINATOR' && factoriesForUpload.length === 0 && (
+                       <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-semibold">
+                         Немає заводів, де ви призначені координатором — імпорт недоступний.
+                       </p>
+                     )}
                    </div>
                    <div>
                      <label className="text-[10px] font-black uppercase tracking-widest text-surface-500">Місяць *</label>
@@ -1671,7 +1709,11 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                      <input type="file" required accept=".pdf,.xls,.xlsx,.csv,.jpg,.jpeg,.png" onChange={e => setUploadFile(e.target.files?.[0] || null)} className="block w-full text-sm text-surface-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:uppercase file:tracking-widest file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer border border-surface-200 dark:border-surface-700 rounded-xl p-1 bg-surface-50 dark:bg-surface-800" />
                    </div>
                    <div className="pt-2">
-                     <button type="submit" className="w-full bg-brand-600 hover:bg-brand-700 text-white font-black py-3.5 rounded-xl shadow-lg active:scale-95 transition-all text-sm uppercase tracking-widest">
+                     <button
+                       type="submit"
+                       disabled={user.role === 'COORDINATOR' && factoriesForUpload.length === 0}
+                       className="w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:pointer-events-none text-white font-black py-3.5 rounded-xl shadow-lg active:scale-95 transition-all text-sm uppercase tracking-widest"
+                     >
                        Завантажити та розібрати
                      </button>
                    </div>

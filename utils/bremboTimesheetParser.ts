@@ -30,6 +30,16 @@ function pickTimeLine(block: string, re: RegExp): string | null {
   return null;
 }
 
+/** Рядок містить dovolená/čerpání — беремо перший HH:MM (pdf.js інколи ламає структуру рядка). */
+function pickVacationLoose(chunk: string): string | null {
+  for (const line of chunk.split(/\n/)) {
+    if (!/(dovolen|čerp|cerp|dovolena)/i.test(line)) continue;
+    const m = line.match(/(\d{1,3}:\d{2})/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
 function pickTextLine(block: string, re: RegExp): string | null {
   const m = re.exec(block);
   if (!m) return null;
@@ -78,7 +88,8 @@ export function parseBremboTimesheetText(sourceText: string): { employees: Bremb
       pickTimeLine(chunk, /\d+\s*(Čerpání|Cerpani)\s+dovolen[ée]?\s*(\d+:\d{2})/i) ||
       pickTimeLine(chunk, /(Čerpání|Cerpani)\s+dovolen[ée]?\s*(\d+:\d{2})/i) ||
       pickTimeLine(chunk, /dovolen[áa]\s+hodiny\s*(\d+:\d{2})/i) ||
-      pickTimeLine(chunk, /(?:čerpání|cerpani)\s+dovolen[^0-9]*(\d+:\d{2})/i);
+      pickTimeLine(chunk, /(?:čerpání|cerpani)\s+dovolen[^0-9]*(\d+:\d{2})/i) ||
+      pickVacationLoose(chunk);
     const restBreak =
       pickTimeLine(
         chunk,

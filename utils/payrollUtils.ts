@@ -7,6 +7,11 @@ export function hoursFieldToFloat(v: unknown): number {
   if (typeof v === 'string') {
     let t = v.trim();
     if (!t) return 0;
+    // Рядок на кшталт "Čerpání dovolené 8:00" — беремо перший HH:MM
+    if (!/^\d{1,3}:\d{2}$/.test(t)) {
+      const embedded = t.match(/(\d{1,3}:\d{2})/);
+      if (embedded) t = embedded[1];
+    }
     // "8 h", "8 hod.", "8hod"
     t = t.replace(/\s*(h|hod\.?)\s*$/i, '').trim();
     const m = /^(\d+)\s*:\s*(\d{2})$/.exec(t);
