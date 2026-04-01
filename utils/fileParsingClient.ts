@@ -18,6 +18,20 @@ function safeString(s: string, max: number) {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+async function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+  const anyFile = file as any;
+  if (typeof anyFile?.arrayBuffer === 'function') {
+    return await anyFile.arrayBuffer();
+  }
+  // Safari fallback (older iOS): File/Blob.arrayBuffer() may be missing.
+  return await new Promise<ArrayBuffer>((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(r.error || new Error('Не вдалося прочитати файл'));
+    r.onload = () => resolve(r.result as ArrayBuffer);
+    r.readAsArrayBuffer(file);
+  });
+}
+
 function normalizeText(s: string) {
   return (s || '')
     .replace(/\r\n/g, '\n')
@@ -45,7 +59,7 @@ function ensurePdfWorker() {
 
 async function parsePdfToText(file: File): Promise<{ text: string; pageCount: number }> {
   ensurePdfWorker();
-  const buf = await file.arrayBuffer();
+  const buf = await readFileAsArrayBuffer(file);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const loadingTask = (pdfjs as any).getDocument({ data: buf });
   const doc = await loadingTask.promise;
@@ -65,7 +79,7 @@ async function parsePdfToText(file: File): Promise<{ text: string; pageCount: nu
 }
 
 async function parseXlsxToTables(file: File): Promise<{ text: string; tables: { name: string; csv: string }[] }> {
-  const buf = await file.arrayBuffer();
+  const buf = await readFileAsArrayBuffer(file);
   const wb = XLSX.read(buf, { type: 'array' });
   const tables: { name: string; csv: string }[] = [];
   for (const sheetName of wb.SheetNames || []) {
@@ -80,7 +94,7 @@ async function parseXlsxToTables(file: File): Promise<{ text: string; tables: { 
 }
 
 async function parseDocxToText(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
+  const buf = await readFileAsArrayBuffer(file);
   const r = await mammoth.extractRawText({ arrayBuffer: buf });
   return safeString(normalizeText(r?.value || ''), MAX_TEXT_CHARS);
 }
