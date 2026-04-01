@@ -15,3 +15,7 @@
 У `payrolls` деталі також лежать у `parsedBreakdown`; після перезавантаження сторінки `hydratePayrollFromParsedBreakdown` піднімає їх у поля payroll для картки.
 
 Опційно можна додати колонки в БД і тоді дублювати дані напряму — див. `docs/sql/alter_payroll_lines_import_columns.sql`.
+
+## Схема Gemini (timesheet) і чеські підписи
+
+Модель отримує JSON-схему та підказки: `Čerpání dovolené` → `vacationHours`, `Přestávka na odpočinek` → `restBreakHours`, odpolední 14–22 → `odpoledniHours_14_22`, noc → `nightHours`, bezpečnostní přestávka v pauze → `safetyBreakHours`, SO+NE → `weekendHoursTotal` або `saturdayHours`+`sundayHours`, Bonus za nepřetržitý provoz (CZK) → `nepetrzityProvozBonusCzk`. Години можуть бути як `H:MM`, так і десятковим числом (`hoursFieldToFloat` у `utils/payrollUtils.ts`).

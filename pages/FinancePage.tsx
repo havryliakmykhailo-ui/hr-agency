@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { WorkerQuickActions } from '../components/WorkerQuickActions';
 import { WorkerDocumentsModal } from '../components/WorkerDocumentsModal';
-import { calculatePayroll as calculatePayrollUtil } from '../utils/payrollUtils';
+import { calculatePayroll as calculatePayrollUtil, hoursFieldToFloat } from '../utils/payrollUtils';
 import { generatePayrollPDF } from '../utils/pdfUtils';
 import { geminiOcr, geminiStructure } from '../utils/ocrClient';
 import { parseFileClient } from '../utils/fileParsingClient';
@@ -1214,15 +1214,6 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           if (key) byName.set(key, e);
         });
 
-        const toHoursFloat = (hmm: string | null | undefined) => {
-          if (!hmm || typeof hmm !== 'string') return 0;
-          const m = /^(\d+):(\d{2})$/.exec(hmm.trim());
-          if (!m) return 0;
-          const h = Number(m[1]);
-          const mm = Number(m[2]);
-          return h + mm / 60;
-        };
-
         const toNum = (v: unknown): number | undefined => {
           if (v == null) return undefined;
           if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -1233,12 +1224,12 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           return undefined;
         };
 
-        const weekendHoursFromRec = (r: { weekendHoursTotal?: unknown; saturdayHours?: unknown; sundayHours?: unknown } | null) => {
+        const weekendHoursFromRec = (r: Record<string, unknown> | null) => {
           if (!r) return 0;
-          const fromTotal = typeof r.weekendHoursTotal === 'string' ? toHoursFloat(r.weekendHoursTotal) : 0;
+          const fromTotal = hoursFieldToFloat(r.weekendHoursTotal);
           if (fromTotal > 0) return fromTotal;
-          const sat = typeof r.saturdayHours === 'string' ? toHoursFloat(r.saturdayHours) : 0;
-          const sun = typeof r.sundayHours === 'string' ? toHoursFloat(r.sundayHours) : 0;
+          const sat = hoursFieldToFloat(r.saturdayHours);
+          const sun = hoursFieldToFloat(r.sundayHours);
           if (sat > 0 || sun > 0) return sat + sun;
           return sat;
         };
@@ -1260,22 +1251,25 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             }
           }
 
-          const hours = toHoursFloat(rec?.totalWorkedHours) || toHoursFloat(rec?.baseHours) || 0;
-          const baseHours = toHoursFloat(rec?.baseHours) || 0;
-          const odpoledniHours_14_22 = toHoursFloat(rec?.odpoledniHours_14_22) || 0;
-          const nightHours = toHoursFloat(rec?.nightHours) || 0;
-          const weekendHours = weekendHoursFromRec(rec);
-          const holidayHours = toHoursFloat(rec?.holidayHours) || 0;
-          const overtimeHours = toHoursFloat(rec?.overtimeHours) || 0;
-          const overtimeWeekendHours = toHoursFloat(rec?.overtimeWeekendHours) || 0;
-          const safetyBreakHours = toHoursFloat(rec?.safetyBreakHours) || 0;
-          const vacationHours = toHoursFloat(rec?.vacationHours) || 0;
-          const sickLeaveHours = toHoursFloat(rec?.sickLeaveHours) || 0;
+          const hours =
+            hoursFieldToFloat(rec?.totalWorkedHours) || hoursFieldToFloat(rec?.baseHours) || 0;
+          const baseHours = hoursFieldToFloat(rec?.baseHours) || 0;
+          const odpoledniHours_14_22 = hoursFieldToFloat(rec?.odpoledniHours_14_22) || 0;
+          const nightHours = hoursFieldToFloat(rec?.nightHours) || 0;
+          const weekendHours = weekendHoursFromRec(rec as Record<string, unknown> | null);
+          const holidayHours = hoursFieldToFloat(rec?.holidayHours) || 0;
+          const overtimeHours = hoursFieldToFloat(rec?.overtimeHours) || 0;
+          const overtimeWeekendHours = hoursFieldToFloat(rec?.overtimeWeekendHours) || 0;
+          const safetyBreakHours = hoursFieldToFloat(rec?.safetyBreakHours) || 0;
+          const restBreakHours = hoursFieldToFloat(rec?.restBreakHours) || 0;
+          const vacationHours = hoursFieldToFloat(rec?.vacationHours) || 0;
+          const sickLeaveHours = hoursFieldToFloat(rec?.sickLeaveHours) || 0;
           const prumerVydalek = toNum(rec?.prumerVydalek);
           const premium = toNum(rec?.premium);
           const bonusImport = toNum(rec?.bonus);
           const housingCompensation = toNum(rec?.housingCompensation);
           const otherBonuses = toNum(rec?.otherBonuses);
+          const nepetrzityProvozBonusCzk = toNum(rec?.nepetrzityProvozBonusCzk);
           const rate = w.hourlyRate || 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
@@ -1310,6 +1304,8 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             overtimeHours,
             overtimeWeekendHours,
             safetyBreakHours,
+            restBreakHours,
+            nepetrzityProvozBonusCzk,
             obstaclesJson: rec?.obstacles ?? null,
             vyrobniPremie: typeof rec?.vyrobniPremie === 'number' ? rec.vyrobniPremie : null,
             vyrobniPremieEligible: typeof rec?.vyrobniPremieEligible === 'boolean' ? rec.vyrobniPremieEligible : null,

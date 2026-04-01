@@ -230,6 +230,10 @@ export interface PayrollLine {
   overtimeHours?: number;
   overtimeWeekendHours?: number;
   safetyBreakHours?: number;
+  /** Přestávka na odpočinek (відпочинок), окремо від bezpečnostní přestávky */
+  restBreakHours?: number;
+  /** Bonus za nepřetržitý provoz (CZK), якщо в документі є сума */
+  nepetrzityProvozBonusCzk?: number;
   obstaclesJson?: any;
   vyrobniPremie?: number;
   vyrobniPremieEligible?: boolean;

@@ -186,6 +186,8 @@ export const usePayrollActions = (
         bonuses: (l as any).bonuses,
         housingCompensation: (l as any).housingCompensation,
         otherBonuses: (l as any).otherBonuses,
+        restBreakHours: (l as any).restBreakHours,
+        nepetrzityProvozBonusCzk: (l as any).nepetrzityProvozBonusCzk,
       };
     });
 
@@ -261,6 +263,8 @@ export const usePayrollActions = (
         bonuses: (src as any).bonuses,
         housingCompensation: (src as any).housingCompensation,
         otherBonuses: (src as any).otherBonuses,
+        restBreakHours: (src as any).restBreakHours,
+        nepetrzityProvozBonusCzk: (src as any).nepetrzityProvozBonusCzk,
       };
     });
 
@@ -318,6 +322,8 @@ export const usePayrollActions = (
       overtimeHours: (line as any).overtimeHours ?? null,
       overtimeWeekendHours: (line as any).overtimeWeekendHours ?? null,
       safetyBreakHours: (line as any).safetyBreakHours ?? null,
+      restBreakHours: (line as any).restBreakHours ?? null,
+      nepetrzityProvozBonusCzk: (line as any).nepetrzityProvozBonusCzk ?? null,
       obstacles: (line as any).obstaclesJson ?? null,
       vyrobniPremie: (line as any).vyrobniPremie ?? null,
       vyrobniPremieEligible: (line as any).vyrobniPremieEligible ?? null,
@@ -333,8 +339,8 @@ export const usePayrollActions = (
 
     for (const line of lines) {
       const parsedBreakdown = parsedBreakdownFromLine(line);
-      // Тільки поля, які з великою ймовірністю є в таблиці `payrolls`; решта — у `parsedBreakdown`
-      // (щоб upsert не падав, якщо колонок ще немає у конкретному проєкті Supabase).
+      const otherBonusesSum =
+        ((line as any).otherBonuses ?? 0) + ((line as any).nepetrzityProvozBonusCzk ?? 0);
       const payrollRow = {
         workerId: line.workerId,
         factoryId: batch.factoryId ?? null,
@@ -348,6 +354,13 @@ export const usePayrollActions = (
         weekendHours: (line as any).weekendHours ?? null,
         holidayHours: (line as any).holidayHours ?? null,
         overtimeHours: (line as any).overtimeHours ?? null,
+        vacationHours: (line as any).vacationHours ?? null,
+        sickLeaveHours: (line as any).sickLeaveHours ?? null,
+        prumerVydalek: (line as any).prumerVydalek ?? null,
+        premium: (line as any).premium ?? null,
+        bonus: (line as any).bonuses ?? null,
+        housingCompensation: (line as any).housingCompensation ?? null,
+        otherBonuses: otherBonusesSum,
         parsedBreakdown,
         status: 'PAID',
         importedFrom: 'batch',
@@ -370,6 +383,8 @@ export const usePayrollActions = (
         // #endregion
         const existingIdx = newPayrolls.findIndex(p => p.workerId === line.workerId && p.month === batch.month);
         const pb = parsedBreakdownFromLine(line);
+        const otherBonusesMerged =
+          ((line as any).otherBonuses ?? 0) + ((line as any).nepetrzityProvozBonusCzk ?? 0);
         const payrollData: Payroll = {
           id: existingIdx > -1 ? newPayrolls[existingIdx].id : `p_${batch.month}_${line.workerId}`,
           workerId: line.workerId,
@@ -393,7 +408,7 @@ export const usePayrollActions = (
           premium: (line as any).premium,
           bonus: (line as any).bonuses,
           housingCompensation: (line as any).housingCompensation,
-          otherBonuses: (line as any).otherBonuses,
+          otherBonuses: otherBonusesMerged,
           parsedBreakdown: pb,
           importedFrom: 'batch',
         };
