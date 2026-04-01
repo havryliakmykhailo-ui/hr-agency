@@ -4,6 +4,7 @@ import {
   Advance, AdvanceSettings, PayrollBatch, PayrollLine, Payroll, PayrollFile, 
   PayrollHistory, PayrollCoefficient, PayrollTemplate, User, AppNotification 
 } from '../../types';
+import { supabase } from '../../src/lib/supabase';
 
 export const usePayrollActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
@@ -173,28 +174,59 @@ export const usePayrollActions = (
     setState(prev => ({ ...prev, advanceSettings: settings }));
   }, [setState, addAuditLog]);
 
-  const addPayrollBatch = useCallback((batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => {
-    const newBatchId = `pb${Date.now()}`;
-    const newBatch: PayrollBatch = {
-      ...batch,
-      id: newBatchId,
+  const addPayrollBatch = useCallback(async (batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => {
+    const roleUploaded = currentUser?.role || undefined;
+    const toInsertBatch = {
+      month: batch.month,
+      factoryId: batch.factoryId ?? null,
+      fileUrl: batch.fileUrl,
+      uploadedBy: batch.uploadedBy ?? currentUser?.id ?? null,
+      roleUploaded: roleUploaded ?? null,
+      parsedJson: (batch as any).parsedJson ?? null,
       status: 'DRAFT',
-      createdAt: new Date().toISOString()
     };
-    
-    const newLines: PayrollLine[] = lines.map((line, idx) => ({
-      ...line,
-      id: `pl${Date.now()}_${idx}`,
-      batchId: newBatchId
+
+    const { data: insertedBatch, error: bErr } = await supabase
+      .from('payroll_batches')
+      .insert(toInsertBatch)
+      .select('*')
+      .single();
+    if (bErr || !insertedBatch) {
+      throw new Error(bErr?.message || 'Не вдалося зберегти відомість у Supabase');
+    }
+
+    const batchId = (insertedBatch as any).id as string;
+    const rowsToInsert = (lines || []).map((l) => ({
+      batchId,
+      workerId: l.workerId,
+      workerName: l.workerName ?? null,
+      gross: l.gross ?? null,
+      net: l.net,
+      hours: l.hours ?? null,
+      rate: l.rate ?? null,
+      bonuses: l.bonuses ?? null,
+      deductions: l.deductions ?? null,
+      detectedAdvancesTotal: l.detectedAdvancesTotal ?? null,
+      matchedConfidence: l.matchedConfidence ?? null,
+      status: l.status ?? 'UNMATCHED',
+      notes: l.notes ?? null,
     }));
+
+    const { data: insertedLines, error: lErr } = await supabase
+      .from('payroll_lines')
+      .insert(rowsToInsert)
+      .select('*');
+    if (lErr) {
+      throw new Error(lErr.message || 'Не вдалося зберегти рядки відомості у Supabase');
+    }
 
     addAuditLog('CREATE', 'Зарплати', `Завантажено відомість\nМісяць: ${batch.month}`);
     setState(prev => ({
       ...prev,
-      payrollBatches: [newBatch, ...prev.payrollBatches],
-      payrollLines: [...prev.payrollLines, ...newLines]
+      payrollBatches: [insertedBatch as any, ...prev.payrollBatches],
+      payrollLines: [...prev.payrollLines, ...((insertedLines as any) || [])]
     }));
-  }, [setState, addAuditLog]);
+  }, [setState, addAuditLog, currentUser]);
 
   const updatePayrollBatch = useCallback((id: string, data: Partial<PayrollBatch>) => {
     setState(prev => ({
@@ -203,7 +235,7 @@ export const usePayrollActions = (
     }));
   }, [setState]);
 
-  const applyPayrollBatch = useCallback((batchId: string) => {
+  const applyPayrollBatch = useCallback(async (batchId: string) => {
     const current = stateRef.current;
     const batch = current.payrollBatches.find(b => b.id === batchId);
     if (!batch) return;
@@ -222,6 +254,37 @@ export const usePayrollActions = (
       type: 'SUCCESS',
       linkTo: 'FINANCE'
     });
+
+    // Persist: mark batch applied + upsert payrolls
+    const appliedAt = new Date().toISOString();
+    const { error: upBatchErr } = await supabase
+      .from('payroll_batches')
+      .update({ status: 'APPLIED', appliedAt })
+      .eq('id', batchId);
+    if (upBatchErr) {
+      throw new Error(upBatchErr.message || 'Не вдалося оновити статус відомості');
+    }
+
+    for (const line of lines) {
+      const payrollRow = {
+        workerId: line.workerId,
+        factoryId: batch.factoryId ?? null,
+        month: batch.month,
+        workedHours: line.hours ?? null,
+        hourlyRate: line.rate ?? null,
+        baseSalary: (line.hours || 0) * (line.rate || 0),
+        advanceDeductions: line.detectedAdvancesTotal || 0,
+        netPay: line.net,
+        status: 'PAID',
+        importedFrom: 'batch',
+      };
+      const { error: pErr } = await supabase
+        .from('payrolls')
+        .upsert(payrollRow, { onConflict: 'workerId,month' });
+      if (pErr) {
+        throw new Error(pErr.message || 'Не вдалося зберегти зарплату у Supabase');
+      }
+    }
 
     setState(prev => {
       const newPayrolls = [...prev.payrolls];
@@ -293,7 +356,7 @@ export const usePayrollActions = (
 
       return {
         ...prev,
-        payrollBatches: prev.payrollBatches.map(b => b.id === batchId ? { ...b, status: 'APPLIED' } : b),
+        payrollBatches: prev.payrollBatches.map(b => b.id === batchId ? { ...b, status: 'APPLIED' as any, appliedAt } : b),
         payrolls: newPayrolls,
         advances: newAdvances
       };

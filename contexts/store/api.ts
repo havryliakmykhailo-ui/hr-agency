@@ -49,6 +49,21 @@ export const fetchChatGroups = async () => {
   return res.data || [];
 };
 
+export const fetchPayrollBatches = async () => {
+  const res = await safeSelect<any>('payroll_batches');
+  return res.data || [];
+};
+
+export const fetchPayrollLines = async () => {
+  const res = await safeSelect<any>('payroll_lines');
+  return res.data || [];
+};
+
+export const fetchPayrolls = async () => {
+  const res = await safeSelect<any>('payrolls');
+  return res.data || [];
+};
+
 export const fetchAppState = async () => {
   const { data, error } = await supabase.from('app_state').select('state').eq('id', 'current').maybeSingle();
   if (error) {

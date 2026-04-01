@@ -204,6 +204,7 @@ export interface PayrollBatch {
   parsedJson?: any;
   status: 'DRAFT' | 'PARSED' | 'NEEDS_MAPPING' | 'FINALIZED' | 'APPLIED';
   createdAt: string;
+  appliedAt?: string;
 }
 
 export interface PayrollLine {

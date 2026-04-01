@@ -5,7 +5,9 @@ import { initialState } from './store/initialState';
 import { User } from '../types';
 import { 
   fetchUsers, fetchFactories, fetchHousing, fetchRegistrationLinks, 
-  fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups, fetchAppState 
+  fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups,
+  fetchPayrollBatches, fetchPayrollLines, fetchPayrolls,
+  fetchAppState 
 } from './store/api';
 
 import { useBaseActions } from './store/useBaseActions';
@@ -52,6 +54,9 @@ export const StoreProvider: React.FC<{
           fetchBeds(),
           fetchChatMessages(),
           fetchChatGroups(),
+          fetchPayrollBatches(),
+          fetchPayrollLines(),
+          fetchPayrolls(),
           fetchAppState(),
         ]);
 
@@ -64,6 +69,9 @@ export const StoreProvider: React.FC<{
           bedsRes,
           chatMessagesRes,
           chatGroupsRes,
+          payrollBatchesRes,
+          payrollLinesRes,
+          payrollsRes,
           appStateRes,
         ] = settled;
 
@@ -76,6 +84,9 @@ export const StoreProvider: React.FC<{
         const beds = bedsRes.status === 'fulfilled' ? bedsRes.value : [];
         const chatMessages = chatMessagesRes.status === 'fulfilled' ? chatMessagesRes.value : [];
         const chatGroups = chatGroupsRes.status === 'fulfilled' ? chatGroupsRes.value : [];
+        const payrollBatches = payrollBatchesRes.status === 'fulfilled' ? payrollBatchesRes.value : [];
+        const payrollLines = payrollLinesRes.status === 'fulfilled' ? payrollLinesRes.value : [];
+        const payrolls = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
         const appState = appStateRes.status === 'fulfilled' ? appStateRes.value : {};
 
         setState(prev => ({
@@ -88,6 +99,9 @@ export const StoreProvider: React.FC<{
           beds,
           chatMessages,
           chatGroups,
+          payrollBatches,
+          payrollLines,
+          payrolls,
           ...appState
         }));
       } catch (err) {

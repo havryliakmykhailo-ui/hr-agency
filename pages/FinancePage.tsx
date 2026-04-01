@@ -1246,7 +1246,7 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           return { workerId: w.id, net, hours, rate, detectedAdvancesTotal, matchedConfidence, status, notes };
         });
 
-        addPayrollBatch(
+        await addPayrollBatch(
           { factoryId: uploadFactory, month: uploadMonth, fileUrl: '#', uploadedBy: user.id },
           newLines
         );
@@ -1269,10 +1269,10 @@ const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     setBatchToApply(batchId);
   };
 
-  const confirmApplyBatch = () => {
+  const confirmApplyBatch = async () => {
     if (!batchToApply) return;
     try {
-      applyPayrollBatch(batchToApply);
+      await applyPayrollBatch(batchToApply);
       toast.success('Відомість успішно застосована');
     } catch (error) {
       toast.error('Помилка при застосуванні відомості');

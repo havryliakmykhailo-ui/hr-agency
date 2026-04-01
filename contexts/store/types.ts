@@ -76,9 +76,9 @@ export interface StoreContextType extends StoreState {
   deleteNote: (id: string) => void;
   
   // PAYROLL BATCH METHODS
-  addPayrollBatch: (batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => void;
+  addPayrollBatch: (batch: Omit<PayrollBatch, 'id' | 'createdAt' | 'status'>, lines: Omit<PayrollLine, 'id' | 'batchId'>[]) => Promise<void>;
   updatePayrollBatch: (id: string, data: Partial<PayrollBatch>) => void;
-  applyPayrollBatch: (batchId: string) => void;
+  applyPayrollBatch: (batchId: string) => Promise<void>;
   addPayrollFile: (file: Omit<PayrollFile, 'id' | 'uploadedAt'>) => void;
   deletePayrollFile: (id: string) => void;
   addPayrollHistory: (history: Omit<PayrollHistory, 'id' | 'changedAt'>) => void;
