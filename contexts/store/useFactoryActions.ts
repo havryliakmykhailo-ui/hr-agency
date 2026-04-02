@@ -243,7 +243,8 @@ export const useFactoryActions = (
 
       try {
         if (isUuid(id)) {
-          const { error } = await supabase.from('factories').delete().eq('id', id);
+          // Use DB-side cleanup to avoid FK constraint failures (keeps users, detaches payrolls).
+          const { error } = await supabase.rpc('api_delete_factory', { p_factory_id: id });
           if (error) {
             console.error('Supabase delete factory error:', error);
             if (rowToRestore) {
