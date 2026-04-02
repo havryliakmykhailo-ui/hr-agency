@@ -1,4 +1,5 @@
 import React, { useCallback, MutableRefObject } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '../../src/lib/supabase';
 import { StoreState } from './types';
 import { Factory, Task, ShiftSchedule, AppNotification, User } from '../../types';
@@ -232,20 +233,44 @@ export const useFactoryActions = (
   const deleteFactory = useCallback(
     async (id: string) => {
       addAuditLog('DELETE', 'Заводи', `Видалено завод\nID: ${id}`);
-      try {
-        if (isUuid(id)) {
-          const { error } = await supabase.from('factories').delete().eq('id', id);
-          if (error) console.error('Supabase delete factory error:', error);
-        }
-      } catch (err) {
-        console.error('Unexpected error deleting factory:', err);
-      }
+      const rowToRestore = stateRef.current.factories.find(f => f.id === id) || null;
+
+      // Optimistic UI: видаляємо одразу, але якщо Supabase відмовить — відкотимо.
       setState(prev => ({
         ...prev,
         factories: prev.factories.filter(f => f.id !== id),
       }));
+
+      try {
+        if (isUuid(id)) {
+          const { error } = await supabase.from('factories').delete().eq('id', id);
+          if (error) {
+            console.error('Supabase delete factory error:', error);
+            if (rowToRestore) {
+              setState(prev => {
+                const alreadyThere = prev.factories.some(f => f.id === id);
+                return alreadyThere ? prev : { ...prev, factories: [...prev.factories, rowToRestore] };
+              });
+            }
+            toast.error(error.message || 'Не вдалося видалити завод');
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('Unexpected error deleting factory:', err);
+        if (rowToRestore) {
+          setState(prev => {
+            const alreadyThere = prev.factories.some(f => f.id === id);
+            return alreadyThere ? prev : { ...prev, factories: [...prev.factories, rowToRestore] };
+          });
+        }
+        toast.error('Помилка при видаленні заводу');
+        return;
+      }
+
+      // Якщо id не-UUID — це локальна/legacy сутність: Supabase не чіпаємо.
     },
-    [setState, addAuditLog]
+    [setState, stateRef, addAuditLog]
   );
 
   const addTask = useCallback((task: Omit<Task, 'id' | 'createdAt'>) => {
