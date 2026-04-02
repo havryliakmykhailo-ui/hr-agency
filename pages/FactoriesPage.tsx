@@ -317,18 +317,24 @@ const FactoryFormView: React.FC<{
   onDelete?: (id: string) => void;
 }> = ({ factory, users, onClose, onSave, onDelete }) => {
   const [isSaving, setIsSaving] = useState(false);
-  const [formData, setFormData] = useState<Partial<Factory>>(
-    factory || { 
-      name: '', 
-      location: '', 
-      positionsList: [], 
-      rates: [], 
-      coordinatorIds: [], 
+  const [formData, setFormData] = useState<Partial<Factory>>(() => {
+    const defaults: Partial<Factory> = {
+      name: '',
+      location: '',
+      positionsList: [],
+      rates: [],
+      coordinatorIds: [],
       status: 'ACTIVE',
       factoryModelConfig: { conditions: '', logic: '', importTemplate: '' },
-      agencyModelConfig: { conditions: '', logic: '', importTemplate: '' }
-    }
-  );
+      agencyModelConfig: { conditions: '', logic: '', importTemplate: '' },
+    };
+    const merged = { ...defaults, ...(factory || {}) };
+    return {
+      ...merged,
+      factoryModelConfig: factory?.factoryModelConfig ?? (defaults.factoryModelConfig as any),
+      agencyModelConfig: factory?.agencyModelConfig ?? (defaults.agencyModelConfig as any),
+    };
+  });
 
   const isEdit = !!factory?.id;
   const allCoordinators = users.filter(u => u.role === 'COORDINATOR');

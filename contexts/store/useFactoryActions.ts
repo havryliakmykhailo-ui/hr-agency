@@ -211,23 +211,42 @@ export const useFactoryActions = (
   const updateFactory = useCallback(
     async (id: string, data: Partial<Factory>) => {
       addAuditLog('EDIT', 'Заводи', `Оновлено завод\nID: ${id}`);
+      const prevRow = stateRef.current.factories.find(f => f.id === id) || null;
       try {
         if (isUuid(id)) {
           const dbUpdate = partialFactoryToDb(data);
           if (Object.keys(dbUpdate).length > 0) {
             const { error } = await supabase.from('factories').update(dbUpdate).eq('id', id);
-            if (error) console.error('Supabase update factory error:', error);
+            if (error) {
+              console.error('Supabase update factory error:', error);
+              if (prevRow) {
+                setState(prev => ({
+                  ...prev,
+                  factories: prev.factories.map(f => (f.id === id ? prevRow : f)),
+                }));
+              }
+              toast.error(error.message || 'Не вдалося зберегти зміни заводу (RLS/доступ)');
+              return;
+            }
           }
         }
       } catch (err) {
         console.error('Unexpected error updating factory:', err);
+        if (prevRow) {
+          setState(prev => ({
+            ...prev,
+            factories: prev.factories.map(f => (f.id === id ? prevRow : f)),
+          }));
+        }
+        toast.error('Помилка при збереженні заводу');
+        return;
       }
       setState(prev => ({
         ...prev,
         factories: prev.factories.map(f => (f.id === id ? { ...f, ...data } : f)),
       }));
     },
-    [setState, addAuditLog]
+    [setState, stateRef, addAuditLog]
   );
 
   const deleteFactory = useCallback(
