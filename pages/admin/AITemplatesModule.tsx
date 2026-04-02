@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, AIAction } from '../../types';
+import type { User, AIAction, QnA } from '../../types';
 import { useStore } from '../../contexts/StoreContext';
 import { toast } from 'sonner';
 import { ConfirmationModal } from '../../components/ConfirmationModal';

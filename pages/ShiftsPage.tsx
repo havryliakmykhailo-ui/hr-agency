@@ -160,7 +160,7 @@ const ShiftsPage: React.FC<{ user: User }> = ({ user }) => {
               value={selectedFactoryId}
               onChange={e => {
                 setSelectedFactoryId(e.target.value);
-                setSelectedIds([]); // Clear selection when changing factory scope
+                setAssignWorkerIds([]); // Clear selection when changing factory scope
               }}
               className="bg-transparent border-none outline-none text-sm font-bold ml-2 w-full sm:w-40 text-surface-700 dark:text-surface-200 cursor-pointer appearance-none"
             >

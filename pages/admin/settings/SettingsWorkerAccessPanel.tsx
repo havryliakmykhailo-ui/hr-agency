@@ -82,7 +82,7 @@ export function SettingsWorkerAccessPanel({
                   {isBlocked ? 'Розблокувати' : 'Заблокувати'}
                 </button>
                 <button
-                  onClick={() => handleResetPassword(w)}
+                  onClick={() => onResetPassword(w)}
                   className="w-full px-4 py-3 bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-200 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors shadow-sm border border-surface-200 dark:border-surface-700"
                 >
                   Скинути пароль
@@ -147,7 +147,7 @@ export function SettingsWorkerAccessPanel({
                     <button onClick={() => toggleWorkerAccess(w.id)} className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md shadow-sm transition-colors border ${isBlocked ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100' : 'bg-red-50 border-red-200 text-red-600 hover:bg-red-100'}`}>
                       {isBlocked ? 'Розблокувати' : 'Заблокувати'}
                     </button>
-                    <button onClick={() => handleResetPassword(w)} className="px-3 py-1.5 bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 text-[10px] font-black uppercase tracking-widest rounded-md hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors shadow-sm">
+                    <button onClick={() => onResetPassword(w)} className="px-3 py-1.5 bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 text-[10px] font-black uppercase tracking-widest rounded-md hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors shadow-sm">
                       Скинути Пароль
                     </button>
                   </td>
