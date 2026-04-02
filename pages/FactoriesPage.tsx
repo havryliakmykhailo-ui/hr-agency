@@ -318,22 +318,26 @@ const FactoryFormView: React.FC<{
 }> = ({ factory, users, onClose, onSave, onDelete }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState<Partial<Factory>>(() => {
-    const defaults: Partial<Factory> = {
+    const ensureConfigs = (base: Partial<Factory>) => ({
+      ...base,
+      factoryModelConfig: base.factoryModelConfig ?? { conditions: '', logic: '', importTemplate: '' },
+      agencyModelConfig: base.agencyModelConfig ?? { conditions: '', logic: '', importTemplate: '' },
+    });
+
+    // IMPORTANT:
+    // - For EDIT, do not introduce defaults for coordinatorIds/rates/etc.
+    //   Otherwise we may accidentally send empty values to Supabase and fail RLS with_check.
+    // - For NEW, apply defaults.
+    if (factory?.id) return ensureConfigs(factory || {});
+
+    return ensureConfigs({
       name: '',
       location: '',
       positionsList: [],
       rates: [],
       coordinatorIds: [],
       status: 'ACTIVE',
-      factoryModelConfig: { conditions: '', logic: '', importTemplate: '' },
-      agencyModelConfig: { conditions: '', logic: '', importTemplate: '' },
-    };
-    const merged = { ...defaults, ...(factory || {}) };
-    return {
-      ...merged,
-      factoryModelConfig: factory?.factoryModelConfig ?? (defaults.factoryModelConfig as any),
-      agencyModelConfig: factory?.agencyModelConfig ?? (defaults.agencyModelConfig as any),
-    };
+    });
   });
 
   const isEdit = !!factory?.id;

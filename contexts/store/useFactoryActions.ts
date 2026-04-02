@@ -226,7 +226,7 @@ export const useFactoryActions = (
                 }));
               }
               toast.error(error.message || 'Не вдалося зберегти зміни заводу (RLS/доступ)');
-              return;
+              throw error;
             }
           }
         }
@@ -239,7 +239,7 @@ export const useFactoryActions = (
           }));
         }
         toast.error('Помилка при збереженні заводу');
-        return;
+        throw err;
       }
       setState(prev => ({
         ...prev,
