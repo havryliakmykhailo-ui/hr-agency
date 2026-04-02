@@ -1,5 +1,5 @@
 import { supabase } from '../../src/lib/supabase';
-import type { PayrollCoefficient, PayrollTemplate, WorkerGeneratedDocument } from '../../types';
+import type { Advance, PayrollCoefficient, PayrollTemplate, WorkerGeneratedDocument, WorkerRequest } from '../../types';
 import { mapPayrollCoefficientRow, mapPayrollTemplateRow } from '../../utils/payrollMetaDb';
 import { mapWorkerGeneratedDocumentRow } from '../../utils/workerGeneratedDocumentDb';
 
@@ -65,6 +65,16 @@ export const fetchPayrollLines = async () => {
 export const fetchPayrolls = async () => {
   const res = await safeSelect<any>('payrolls');
   return res.data || [];
+};
+
+export const fetchAdvances = async (): Promise<Advance[]> => {
+  const res = await safeSelect<any>('advances');
+  return (res.data || []) as Advance[];
+};
+
+export const fetchWorkerRequests = async (): Promise<WorkerRequest[]> => {
+  const res = await safeSelect<any>('worker_requests');
+  return (res.data || []) as WorkerRequest[];
 };
 
 export const fetchPayrollCoefficients = async (): Promise<PayrollCoefficient[]> => {

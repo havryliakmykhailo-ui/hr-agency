@@ -1,4 +1,5 @@
 import React, { useCallback, MutableRefObject } from 'react';
+import { toast } from 'sonner';
 import { StoreState } from './types';
 import { 
   WorkerNote, WorkerGeneratedDocument, WorkerRequest, WorkerDocument, User, AppNotification 
@@ -17,6 +18,15 @@ export const useWorkerActions = (
   addNotification: (notif: Omit<AppNotification, 'id' | 'isRead' | 'createdAt'>) => void,
   currentUser: User | null
 ) => {
+  function newUuidLike(prefix: string) {
+    try {
+      if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+    } catch {
+      // ignore
+    }
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   const addWorkerNote = useCallback((note: Omit<WorkerNote, 'id' | 'createdAt' | 'updatedAt'>) => {
     const newNote: WorkerNote = {
       ...note,
@@ -105,9 +115,10 @@ export const useWorkerActions = (
     const current = stateRef.current;
     const worker = current.users.find(u => u.id === req.workerId);
     
+    const id = newUuidLike('wr');
     const newReq: WorkerRequest = {
       ...req,
-      id: `wr${Date.now()}`,
+      id,
       status: 'NEW',
       createdAt: new Date().toISOString()
     };
@@ -133,7 +144,32 @@ export const useWorkerActions = (
     });
 
     setState(prev => ({ ...prev, workerRequests: [newReq, ...prev.workerRequests] }));
-    addAuditLog('CREATE', 'Заявки', `Нова заявка: ${req.type} від ${worker?.name}`);
+    void (async () => {
+      const { error } = await supabase.from('worker_requests').insert({
+        id,
+        workerId: req.workerId,
+        type: req.type,
+        status: 'NEW',
+        title: (req as any).title ?? null,
+        body: (req as any).body ?? null,
+        priority: (req as any).priority ?? null,
+        dateFrom: (req as any).dateFrom ?? null,
+        dateTo: (req as any).dateTo ?? null,
+        reason: (req as any).reason ?? null,
+        preferredHousing: (req as any).preferredHousing ?? null,
+        currentPosition: (req as any).currentPosition ?? null,
+        desiredPosition: (req as any).desiredPosition ?? null,
+        attachmentUrl: (req as any).attachmentUrl ?? null,
+        attachments: (req as any).attachments ?? null,
+        coordinatorComment: (req as any).coordinatorComment ?? null,
+      });
+      if (error) {
+        setState(prev => ({ ...prev, workerRequests: prev.workerRequests.filter(r => r.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти заявку в Supabase');
+        return;
+      }
+      addAuditLog('CREATE', 'Заявки', `Нова заявка: ${req.type} від ${worker?.name}`);
+    })();
   }, [setState, stateRef, addAuditLog, addNotification]);
 
   const updateWorkerRequest = useCallback((id: string, data: Partial<WorkerRequest>) => {
@@ -156,6 +192,16 @@ export const useWorkerActions = (
       ...prev,
       workerRequests: prev.workerRequests.map(r => r.id === id ? { ...r, ...data, updatedAt: new Date().toISOString() } : r)
     }));
+    void (async () => {
+      const patch: Record<string, unknown> = {};
+      (['status','title','body','priority','dateFrom','dateTo','reason','preferredHousing','currentPosition','desiredPosition','attachmentUrl','attachments','coordinatorComment'] as const).forEach((k) => {
+        if ((data as any)[k] !== undefined) patch[k] = (data as any)[k];
+      });
+      if (Object.keys(patch).length === 0) return;
+      patch.updatedAt = new Date().toISOString();
+      const { error } = await supabase.from('worker_requests').update(patch).eq('id', id);
+      if (error) console.warn('[supabase] worker_requests update:', error.message);
+    })();
   }, [setState, stateRef, addAuditLog, addNotification]);
 
   const addDocument = useCallback((doc: Omit<WorkerDocument, 'id' | 'status' | 'uploadDate'>) => {

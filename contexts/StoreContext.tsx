@@ -7,6 +7,7 @@ import {
   fetchUsers, fetchFactories, fetchHousing, fetchRegistrationLinks, 
   fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups,
   fetchPayrollBatches, fetchPayrollLines, fetchPayrolls,
+  fetchAdvances, fetchWorkerRequests,
   fetchPayrollCoefficients, fetchPayrollTemplates,
   fetchWorkerGeneratedDocuments,
   fetchAppState 
@@ -70,9 +71,11 @@ export const StoreProvider: React.FC<{
           fetchBeds(),
           fetchChatMessages(),
           fetchChatGroups(),
+          fetchAdvances(),
           fetchPayrollBatches(),
           fetchPayrollLines(),
           fetchPayrolls(),
+          fetchWorkerRequests(),
           fetchPayrollCoefficients(),
           fetchPayrollTemplates(),
           fetchWorkerGeneratedDocuments(),
@@ -88,9 +91,11 @@ export const StoreProvider: React.FC<{
           bedsRes,
           chatMessagesRes,
           chatGroupsRes,
+          advancesRes,
           payrollBatchesRes,
           payrollLinesRes,
           payrollsRes,
+          workerRequestsRes,
           payrollCoefficientsRes,
           payrollTemplatesRes,
           workerGeneratedDocumentsRes,
@@ -106,11 +111,13 @@ export const StoreProvider: React.FC<{
         const beds = bedsRes.status === 'fulfilled' ? bedsRes.value : [];
         const chatMessages = chatMessagesRes.status === 'fulfilled' ? chatMessagesRes.value : [];
         const chatGroups = chatGroupsRes.status === 'fulfilled' ? chatGroupsRes.value : [];
+        const advances = advancesRes.status === 'fulfilled' ? advancesRes.value : [];
         const payrollBatches = payrollBatchesRes.status === 'fulfilled' ? payrollBatchesRes.value : [];
         const payrollLinesRaw = payrollLinesRes.status === 'fulfilled' ? payrollLinesRes.value : [];
         const payrollLines = mergePayrollLinesWithBatchExtras(payrollLinesRaw, payrollBatches);
         const payrollsRaw = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
         const payrolls = hydratePayrollFromParsedBreakdown(payrollsRaw);
+        const workerRequests = workerRequestsRes.status === 'fulfilled' ? workerRequestsRes.value : [];
         const payrollCoefficients =
           payrollCoefficientsRes.status === 'fulfilled' ? payrollCoefficientsRes.value : [];
         const payrollTemplates =
@@ -131,9 +138,11 @@ export const StoreProvider: React.FC<{
           chatMessages,
           chatGroups,
           ...appState,
+          advances,
           payrollBatches,
           payrollLines,
           payrolls,
+          workerRequests,
           payrollCoefficients,
           payrollTemplates,
           workerGeneratedDocuments,

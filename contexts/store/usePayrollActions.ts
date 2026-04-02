@@ -8,6 +8,15 @@ import {
 import { supabase } from '../../src/lib/supabase';
 import { newPayrollMetaId, payrollCoefficientToRow, payrollTemplateToRow } from '../../utils/payrollMetaDb';
 
+function newUuidLike(prefix: string) {
+  try {
+    if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  } catch {
+    // ignore
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export const usePayrollActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
   stateRef: MutableRefObject<StoreState>,
@@ -112,6 +121,7 @@ export const usePayrollActions = (
 
       return { ...prev, advances: updatedAdvances };
     });
+    void supabase.from('advances').update({ status: 'APPROVED', qrCodeUrl: (stateRef.current.advances.find(a => a.id === id) as any)?.qrCodeUrl ?? null }).eq('id', id);
     recalculateForecasts(); 
   }, [setState, stateRef, addAuditLog, addNotification, recalculateForecasts]);
 
@@ -125,6 +135,7 @@ export const usePayrollActions = (
       ...prev,
       advances: prev.advances.map(a => a.id === id ? { ...a, status: 'REJECTED' } : a)
     }));
+    void supabase.from('advances').update({ status: 'REJECTED' }).eq('id', id);
 
     if (advance?.workerId) {
       addNotification({
@@ -148,8 +159,9 @@ export const usePayrollActions = (
 
     addAuditLog('CREATE', 'Аванси', `Запит авансу\n${worker?.name || 'Невідомо'}\n${amount} CZK`);
 
+    const id = newUuidLike('adv');
     const newAdvance: Advance = {
-      id: `a${Date.now()}`,
+      id,
       workerId,
       amount,
       currency: 'CZK',
@@ -169,6 +181,21 @@ export const usePayrollActions = (
     }
 
     setState(prev => ({ ...prev, advances: [newAdvance, ...prev.advances] }));
+    void (async () => {
+      const { error } = await supabase.from('advances').insert({
+        id,
+        workerId,
+        amount,
+        currency: 'CZK',
+        status: 'PENDING',
+        date: newAdvance.date,
+        givenByUserId: currentUser?.id ?? null,
+      });
+      if (error) {
+        setState(prev => ({ ...prev, advances: prev.advances.filter(a => a.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти запит авансу в Supabase');
+      }
+    })();
   }, [setState, stateRef, addAuditLog, addNotification, currentUser]);
 
   const updateAdvanceSettings = useCallback((settings: AdvanceSettings) => {
