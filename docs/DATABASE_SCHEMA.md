@@ -214,8 +214,8 @@ erDiagram
 
 | Таблиця | Призначення |
 |---------|-------------|
-| **payroll_templates** | Шаблони текстів для AI/імпорту: `factoryId`, `name`, `prompt`, `isDefault`. Додаток читає/пише через Supabase (`fetchPayrollTemplates`, дії в `usePayrollActions`). |
-| **payroll_coefficients** | Коефіцієнти нарахувань: прив’язка до `factoryId` і/або `workerId`, поля `base`, `weekend`, `holiday`, `overtime`, `night`, `vacation`, `sick`, `bonus`, `premium`, `housingCompensation`, `otherAdditions`. Джерело істини для UI — ці таблиці (див. `docs/features/payroll-coefficients-persistence.md`). |
+| **payroll_templates** | Шаблони текстів для AI/імпорту: `factoryId`, `name`, `prompt`, `isDefault`. |
+| **payroll_coefficients** | Коефіцієнти нарахувань: прив’язка до `factoryId` і/або `workerId`, поля `base`, `weekend`, `holiday`, `overtime`, `night`, `vacation`, `sick`, `bonus`, `premium`, `housingCompensation`, `otherAdditions`. |
 | **payroll_files** | Файли, прив’язані до `payrollId`: `workerId`, `month`, `name`, `url`, `type`, `uploadedBy`, `uploadedAt`. |
 | **payroll_history** | Історія змін `payrolls`: `payrollId`, `changedBy`, `changes`, `oldNetPay`, `newNetPay`, `version`, `changedAt`. |
 

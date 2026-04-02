@@ -4,7 +4,7 @@ import { PayrollCoefficient, PayrollTemplate } from '../types';
 import { IconEdit, IconTrash } from './Icons';
 
 export const CoefficientsContent: React.FC = () => {
-  const { payrollCoefficients, payrollTemplates, addPayrollCoefficient, updatePayrollCoefficient, deletePayrollCoefficient, addPayrollTemplate, updatePayrollTemplate, deletePayrollTemplate, users, factories } = useStore();
+  const { payrollCoefficients, payrollTemplates, addPayrollCoefficient, updatePayrollCoefficient, addPayrollTemplate, updatePayrollTemplate, deletePayrollTemplate, users, factories } = useStore();
   
   const [activeTab, setActiveTab] = useState<'COEFFICIENTS' | 'TEMPLATES'>('COEFFICIENTS');
 
@@ -155,22 +155,12 @@ export const CoefficientsContent: React.FC = () => {
                     <span>Інше: {coeff.otherAdditions}</span>
                   </div>
                 </div>
-                <div className="flex space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => { setEditingCoeff(coeff); setCoeffForm(coeff); setIsAddingCoeff(false); }}
-                    className="p-2 text-surface-400 hover:text-brand-600"
-                  >
-                    <IconEdit className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deletePayrollCoefficient(coeff.id)}
-                    className="p-2 text-surface-400 hover:text-red-600"
-                  >
-                    <IconTrash className="w-5 h-5" />
-                  </button>
-                </div>
+                <button 
+                  onClick={() => { setEditingCoeff(coeff); setCoeffForm(coeff); setIsAddingCoeff(false); }}
+                  className="p-2 text-surface-400 hover:text-brand-600"
+                >
+                  <IconEdit className="w-5 h-5" />
+                </button>
               </div>
             ))}
             {payrollCoefficients.length === 0 && (
