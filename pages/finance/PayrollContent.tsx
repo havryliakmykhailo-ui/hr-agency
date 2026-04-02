@@ -534,7 +534,8 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           const pnRaw = rec?.personalNumber;
           const personalNumber =
             pnRaw != null && String(pnRaw).trim() ? String(pnRaw).trim() : undefined;
-          const rate = w.hourlyRate || 150;
+          const parsedRate = toNum(rec?.hourlyRate);
+          const rate = parsedRate ?? w.hourlyRate ?? 150;
           const net = hours * rate; // detailed calc remains in PayrollCard/Modal; batch stores core inputs
 
           // IMPORTANT: do not create advances here; only pass detected total if file explicitly contains it
