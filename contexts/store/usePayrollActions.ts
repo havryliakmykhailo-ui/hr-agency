@@ -1,10 +1,12 @@
 import React, { useCallback, MutableRefObject } from 'react';
+import { toast } from 'sonner';
 import { StoreState } from './types';
 import { 
   Advance, AdvanceSettings, PayrollBatch, PayrollLine, Payroll, PayrollFile, 
   PayrollHistory, PayrollCoefficient, PayrollTemplate, User, AppNotification 
 } from '../../types';
 import { supabase } from '../../src/lib/supabase';
+import { newPayrollMetaId, payrollCoefficientToRow, payrollTemplateToRow } from '../../utils/payrollMetaDb';
 
 export const usePayrollActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
@@ -603,23 +605,78 @@ export const usePayrollActions = (
   }, [setState]);
 
   const addPayrollCoefficient = useCallback((coeff: Omit<PayrollCoefficient, 'id'>) => {
-    const newCoeff: PayrollCoefficient = { ...coeff, id: `pc_${Date.now()}` };
+    const id = newPayrollMetaId('pc');
+    const newCoeff: PayrollCoefficient = { ...coeff, id };
     setState(prev => ({ ...prev, payrollCoefficients: [...prev.payrollCoefficients, newCoeff] }));
-    addAuditLog('ADD_COEFFICIENT', 'Зарплати', `Додано коефіцієнт зарплати`);
+    void (async () => {
+      const { error } = await supabase.from('payroll_coefficients').insert(payrollCoefficientToRow(newCoeff));
+      if (error) {
+        setState(prev => ({ ...prev, payrollCoefficients: prev.payrollCoefficients.filter(c => c.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти коефіцієнт у Supabase');
+        return;
+      }
+      addAuditLog('ADD_COEFFICIENT', 'Зарплати', `Додано коефіцієнт зарплати`);
+    })();
   }, [setState, addAuditLog]);
 
   const updatePayrollCoefficient = useCallback((id: string, data: Partial<PayrollCoefficient>) => {
+    const prevRow = stateRef.current.payrollCoefficients.find(c => c.id === id);
     setState(prev => ({
       ...prev,
       payrollCoefficients: prev.payrollCoefficients.map(c => c.id === id ? { ...c, ...data } : c)
     }));
-    addAuditLog('UPDATE_COEFFICIENT', 'Зарплати', `Оновлено коефіцієнт зарплати`);
-  }, [setState, addAuditLog]);
+    void (async () => {
+      const patch: Record<string, unknown> = {};
+      (['factoryId', 'workerId'] as const).forEach((k) => {
+        if ((data as any)[k] !== undefined) patch[k] = (data as any)[k] ?? null;
+      });
+      ([
+        'base','weekend','holiday','overtime','night','vacation','sick','bonus','premium','housingCompensation','otherAdditions'
+      ] as const).forEach((k) => {
+        if ((data as any)[k] !== undefined) patch[k] = (data as any)[k];
+      });
+      if (Object.keys(patch).length === 0) return;
+      const { error } = await supabase.from('payroll_coefficients').update(patch).eq('id', id);
+      if (error) {
+        if (prevRow) {
+          setState(prev => ({ ...prev, payrollCoefficients: prev.payrollCoefficients.map(c => c.id === id ? prevRow : c) }));
+        }
+        toast.error(error.message || 'Не вдалося оновити коефіцієнт у Supabase');
+        return;
+      }
+      addAuditLog('UPDATE_COEFFICIENT', 'Зарплати', `Оновлено коефіцієнт зарплати`);
+    })();
+  }, [setState, addAuditLog, stateRef]);
+
+  const deletePayrollCoefficient = useCallback((id: string) => {
+    const prevRow = stateRef.current.payrollCoefficients.find(c => c.id === id);
+    setState(prev => ({ ...prev, payrollCoefficients: prev.payrollCoefficients.filter(c => c.id !== id) }));
+    void (async () => {
+      const { error } = await supabase.from('payroll_coefficients').delete().eq('id', id);
+      if (error) {
+        if (prevRow) {
+          setState(prev => ({ ...prev, payrollCoefficients: [...prev.payrollCoefficients, prevRow] }));
+        }
+        toast.error(error.message || 'Не вдалося видалити коефіцієнт у Supabase');
+        return;
+      }
+      addAuditLog('DELETE_COEFFICIENT', 'Зарплати', `Видалено коефіцієнт зарплати`);
+    })();
+  }, [setState, addAuditLog, stateRef]);
 
   const addPayrollTemplate = useCallback((template: Omit<PayrollTemplate, 'id'>) => {
-    const newTemplate: PayrollTemplate = { ...template, id: `pt_${Date.now()}` };
+    const id = newPayrollMetaId('pt');
+    const newTemplate: PayrollTemplate = { ...template, id };
     setState(prev => ({ ...prev, payrollTemplates: [...prev.payrollTemplates, newTemplate] }));
-    addAuditLog('ADD_TEMPLATE', 'Зарплати', `Додано шаблон ${template.name}`);
+    void (async () => {
+      const { error } = await supabase.from('payroll_templates').insert(payrollTemplateToRow(newTemplate));
+      if (error) {
+        setState(prev => ({ ...prev, payrollTemplates: prev.payrollTemplates.filter(t => t.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти шаблон у Supabase');
+        return;
+      }
+      addAuditLog('ADD_TEMPLATE', 'Зарплати', `Додано шаблон ${template.name}`);
+    })();
   }, [setState, addAuditLog]);
 
   const updatePayrollTemplate = useCallback((id: string, data: Partial<PayrollTemplate>) => {
@@ -635,7 +692,14 @@ export const usePayrollActions = (
       ...prev,
       payrollTemplates: prev.payrollTemplates.filter(t => t.id !== id)
     }));
-    addAuditLog('DELETE_TEMPLATE', 'Зарплати', `Видалено шаблон`);
+    void (async () => {
+      const { error } = await supabase.from('payroll_templates').delete().eq('id', id);
+      if (error) {
+        toast.error(error.message || 'Не вдалося видалити шаблон у Supabase');
+        return;
+      }
+      addAuditLog('DELETE_TEMPLATE', 'Зарплати', `Видалено шаблон`);
+    })();
   }, [setState, addAuditLog]);
 
   const importTimesheet = useCallback(() => {
@@ -724,6 +788,7 @@ export const usePayrollActions = (
     addPayrollHistory,
     addPayrollCoefficient,
     updatePayrollCoefficient,
+    deletePayrollCoefficient,
     addPayrollTemplate,
     updatePayrollTemplate,
     deletePayrollTemplate,
