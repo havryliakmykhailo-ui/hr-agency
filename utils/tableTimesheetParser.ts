@@ -3,17 +3,25 @@ type ParsedEmployee = {
   personalNumber?: string | null;
   totalWorkedHours?: string | number | null;
   baseHours?: string | number | null;
+  odpoledniHours_14_22?: string | number | null;
   hourlyRate?: number | null;
   net?: number | null;
   gross?: number | null;
   weekendHoursTotal?: string | number | null;
   nightHours?: string | number | null;
+  saturdayHours?: string | number | null;
+  sundayHours?: string | number | null;
   holidayHours?: string | number | null;
   overtimeHours?: string | number | null;
+  overtimeWeekendHours?: string | number | null;
+  safetyBreakHours?: string | number | null;
+  restBreakHours?: string | number | null;
   vacationHours?: string | number | null;
   sickLeaveHours?: string | number | null;
+  prumerVydalek?: number | null;
   premium?: number | null;
   bonus?: number | null;
+  nepetrzityProvozBonusCzk?: number | null;
   otherBonuses?: number | null;
   housingCompensation?: number | null;
   missingFields?: string[];
@@ -43,6 +51,48 @@ function pickCol(headers: string[], patterns: RegExp[]): number {
     if (idx >= 0) return idx;
   }
   return -1;
+}
+
+function scoreHeaderRow(row: string[]): number {
+  const header = row.map((x) => String(x || '').trim());
+  const hits = [
+    pickCol(header, [/zamestnanec|employee|jmeno|name|pracovnik|прац/i]) >= 0,
+    pickCol(header, [/osobni\s*cislo|personal\s*number|employee\s*no|табел|osobn/i]) >= 0,
+    pickCol(header, [/celkova.*odprac|total.*hours|odpracovane.*hod|год\.\s*загал|god\.\s*zagal|hours\s*total/i]) >= 0,
+    pickCol(header, [/odpoledn|14\s*[-–]\s*22|14\s*22|післяобід/i]) >= 0,
+    pickCol(header, [/nocn|no[cč]n|night|нiчн|нічн/i]) >= 0,
+    pickCol(header, [/vikend|v[ií]kend|weekend|so\+ne|вихідн|вихидн/i]) >= 0,
+    pickCol(header, [/svat|sv[aá]tky|holiday|свят/i]) >= 0,
+    pickCol(header, [/prescas|přesčas|overtime|понадчас|надгод/i]) >= 0,
+    pickCol(header, [/dovolen|vacation|доволен|відпуст/i]) >= 0,
+    pickCol(header, [/nemoc|sick|лікар|хвор/i]) >= 0,
+  ].filter(Boolean).length;
+  const nonEmpty = row.filter((c) => String(c || '').trim() !== '').length;
+  return hits * 10 + Math.min(nonEmpty, 10);
+}
+
+function findHeader(rows: string[][]): { header: string[]; dataStartIdx: number } {
+  let bestIdx = 0;
+  let bestScore = -1;
+  const limit = Math.min(rows.length, 30);
+  for (let i = 0; i < limit; i++) {
+    const score = scoreHeaderRow(rows[i] || []);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return {
+    header: (rows[bestIdx] || []).map((x) => String(x || '').trim()),
+    dataStartIdx: bestIdx + 1,
+  };
+}
+
+function pickCell(row: string[], idx: number): string | null {
+  if (idx < 0) return null;
+  const v = row[idx];
+  const t = String(v ?? '').trim();
+  return t ? t : null;
 }
 
 // Very small CSV parser: handles quoted fields with commas.
@@ -95,31 +145,75 @@ function parseCsvRows(csv: string): string[][] {
 export function parseTimesheetTableToEmployees(args: { csv: string; factoryPrompt?: string }): ParsedEmployee[] {
   const rows = parseCsvRows(args.csv || '');
   if (rows.length < 2) return [];
-  const header = rows[0].map((x) => String(x || '').trim());
+  const { header, dataStartIdx } = findHeader(rows);
 
-  const colName = pickCol(header, [/zamestnanec|employee|jmeno|name|pracovnik/, /prijmeni/, /full name/]);
-  const colPersonal = pickCol(header, [/osobni\s*cislo|osobni|personal\s*number|employee\s*no|id/]);
-  const colHours = pickCol(header, [/celkova.*odprac|total.*hours|odpracovane.*hod|hours\s*total/]);
-  const colBaseHours = pickCol(header, [/zakladn.*hod|base\s*hours|regular\s*hours/]);
-  const colRate = pickCol(header, [/hodinov.*mzda|hourly\s*rate|rate/]);
-  const colNet = pickCol(header, [/net\b|cisteho|k\s*vyplate|do\s*vyplaty/]);
-  const colGross = pickCol(header, [/gross|brutto|hrubeho/]);
+  const colName = pickCol(header, [
+    /zamestnanec|employee|jmeno|name|pracovnik|працiвник|працівник|пiб|піб|фiо|фіо/i,
+    /prijmeni|příjmení|surname/i,
+    /full name/i,
+  ]);
+  const colPersonal = pickCol(header, [/osobni\s*cislo|osobni|personal\s*number|employee\s*no|табел|id/i]);
+  const colHours = pickCol(header, [/celkova.*odprac|total.*hours|odpracovane.*hod|год\.\s*загал|hours\s*total|hod\.\s*zagal/i]);
+  const colBaseHours = pickCol(header, [/zakladn.*hod|base\s*hours|regular\s*hours|базов/i]);
+  const colOdpoledni = pickCol(header, [/odpoledn.*14.*22|odpoledn|14\s*[-–]\s*22|14\s*22|післяобід/i]);
+  const colNight = pickCol(header, [/nocn|no[cč]n|night|нiчн|нічн/i]);
+  const colWeekendTotal = pickCol(header, [/vikend|v[ií]kend|weekend|so\+ne|вихідн|вихидн/i]);
+  const colSat = pickCol(header, [/\bso\b|sobota|субот/i]);
+  const colSun = pickCol(header, [/\bne\b|nedele|ned[eě]le|неділ/i]);
+  const colHoliday = pickCol(header, [/svat|sv[aá]tky|holiday|свят/i]);
+  const colOvertimeWeekend = pickCol(header, [/prescas.*(so\+ne|vikend)|přesčas.*(so\+ne|v[ií]kend)|overtime.*weekend|понадчас.*вих/i]);
+  const colOvertime = pickCol(header, [/prescas|přesčas|overtime|понадчас|надгод/i]);
+  const colSafetyBreak = pickCol(header, [/bezp|bezpecn|bezpe[cč]n|безпечн/i]);
+  const colRestBreak = pickCol(header, [/prestavk|přest[aá]vk|break|перерв/i]);
+  const colVacation = pickCol(header, [/dovolen|vacation|доволен|відпуст/i]);
+  const colSick = pickCol(header, [/nemoc|sick|лікар|хвор/i]);
+  const colRate = pickCol(header, [/hodinov.*mzda|hourly\s*rate|rate|ставк/i]);
+  const colNet = pickCol(header, [/net\b|cisteho|k\s*vyplate|do\s*vyplaty|netto|до\s*виплат/i]);
+  const colGross = pickCol(header, [/gross|brutto|hrubeho|брутто|валов/i]);
+  const colPrumer = pickCol(header, [/prumer|průměr|середн/i]);
+  const colPremium = pickCol(header, [/premie|pr[eé]mie|premium|прем/i]);
+  const colBonus = pickCol(header, [/bonus|бонус/i]);
+  const colNepetrzity = pickCol(header, [/nepetrz|nepřetrž|nepretrz|безперерв/i]);
+  const colHousing = pickCol(header, [/ubyt|housing|житл/i]);
+  const colOtherBonuses = pickCol(header, [/odmen|odm[eě]n|other.*bonus|ostatn|інші\s*надбав|інші\s*бонус/i]);
 
   const out: ParsedEmployee[] = [];
-  for (const r of rows.slice(1)) {
-    const fullName = colName >= 0 ? String(r[colName] || '').trim() : '';
-    const personalNumber = colPersonal >= 0 ? String(r[colPersonal] || '').trim() : '';
+  for (const r of rows.slice(dataStartIdx)) {
+    const fullName = pickCell(r, colName) || '';
+    const personalNumber = pickCell(r, colPersonal) || '';
     // Skip empty rows
     if (!fullName && !personalNumber) continue;
+
+    const sat = pickCell(r, colSat);
+    const sun = pickCell(r, colSun);
+    const weekendTotal = pickCell(r, colWeekendTotal);
 
     out.push({
       fullName: fullName || personalNumber || '—',
       personalNumber: personalNumber || null,
-      totalWorkedHours: colHours >= 0 ? (String(r[colHours] || '').trim() || null) : null,
-      baseHours: colBaseHours >= 0 ? (String(r[colBaseHours] || '').trim() || null) : null,
+      totalWorkedHours: pickCell(r, colHours),
+      baseHours: pickCell(r, colBaseHours),
+      odpoledniHours_14_22: pickCell(r, colOdpoledni),
+      nightHours: pickCell(r, colNight),
+      weekendHoursTotal: weekendTotal || null,
+      saturdayHours: sat,
+      sundayHours: sun,
+      holidayHours: pickCell(r, colHoliday),
+      overtimeHours: pickCell(r, colOvertime),
+      overtimeWeekendHours: pickCell(r, colOvertimeWeekend),
+      safetyBreakHours: pickCell(r, colSafetyBreak),
+      restBreakHours: pickCell(r, colRestBreak),
+      vacationHours: pickCell(r, colVacation),
+      sickLeaveHours: pickCell(r, colSick),
       hourlyRate: colRate >= 0 ? parseNum(r[colRate]) : null,
       net: colNet >= 0 ? parseNum(r[colNet]) : null,
       gross: colGross >= 0 ? parseNum(r[colGross]) : null,
+      prumerVydalek: colPrumer >= 0 ? parseNum(r[colPrumer]) : null,
+      premium: colPremium >= 0 ? parseNum(r[colPremium]) : null,
+      bonus: colBonus >= 0 ? parseNum(r[colBonus]) : null,
+      nepetrzityProvozBonusCzk: colNepetrzity >= 0 ? parseNum(r[colNepetrzity]) : null,
+      housingCompensation: colHousing >= 0 ? parseNum(r[colHousing]) : null,
+      otherBonuses: colOtherBonuses >= 0 ? parseNum(r[colOtherBonuses]) : null,
       missingFields: [],
     });
   }
