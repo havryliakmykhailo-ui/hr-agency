@@ -87,7 +87,7 @@ export const useFactoryActions = (
   stateRef: MutableRefObject<StoreState>,
   addAuditLog: (action: string, entity: string, details: string) => void,
   addNotification: (notif: Omit<AppNotification, 'id' | 'isRead' | 'createdAt'>) => void,
-  _currentUser: User | null
+  currentUser: User | null
 ) => {
   const addDraftFactory = useCallback(
     async (factory: Omit<Factory, 'id'>) => {
@@ -439,6 +439,12 @@ export const useFactoryActions = (
       void (async () => {
         const access = stateRef.current.workerShiftAccesses.find(a => a.workerId === workerId);
         if (!access) return;
+        // WORKER can't UPDATE worker_shift_access directly in RLS, so use a safe RPC.
+        if (currentUser?.role === 'WORKER') {
+          const rpc = await supabase.rpc('api_worker_select_shift', { p_shift_id: shiftId } as any);
+          if (rpc.error) toast.error(rpc.error.message || 'Не вдалося зберегти вибір графіка');
+          return;
+        }
         const { error } = await supabase
           .from('worker_shift_access')
           .update({ selectedShiftId: shiftId, selectionStatus: 'PENDING', updatedAt: now } as any)
@@ -458,7 +464,7 @@ export const useFactoryActions = (
         });
       }
     },
-    [setState, stateRef, addAuditLog, addNotification]
+    [setState, stateRef, addAuditLog, addNotification, currentUser?.role]
   );
 
   const updateWorkerShiftStatus = useCallback(
