@@ -10,6 +10,7 @@ import { geminiOcr, geminiStructure } from '../../utils/ocrClient';
 import { parseFileClient, pdfToPageJpegs } from '../../utils/fileParsingClient';
 import { parseBremboTimesheetText, resolveVacationHoursString, sliceWorkerTimesheetChunk } from '../../utils/bremboTimesheetParser';
 import { assignParsedRecordsToWorkers } from '../../utils/nameMatching';
+import { parseTimesheetTableToEmployees } from '../../utils/tableTimesheetParser';
 import {
   vacationHoursFromRecord,
   restBreakHoursFromRecord,
@@ -188,6 +189,7 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // This avoids sending a large base64 file payload to Vercel and prevents timeouts for text-based PDFs.
         const parsedFile = await parseFileClient(uploadFile);
         const pageCount = Number((parsedFile as any)?.meta?.pageCount || 0);
+        const ext = String((parsedFile as any)?.meta?.ext || '').toLowerCase();
 
         // Stage 2:
         // - For Brembo format we parse deterministically, then additionally run Gemini for enrichment
@@ -278,6 +280,14 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
               }
             }
           }
+        }
+
+        // FAST PATH for tables (XLSX/CSV): deterministic parse in browser, NO serverless AI.
+        // This avoids FUNCTION_INVOCATION_TIMEOUT for simple table imports.
+        if (!structured && (ext === 'xlsx' || ext === 'xls' || ext === 'csv') && (parsedFile.tables?.length || 0) > 0) {
+          const csv = String(parsedFile.tables[0]?.csv || '');
+          const employees = parseTimesheetTableToEmployees({ csv, factoryPrompt });
+          if (employees.length > 0) structured = { employees };
         }
 
         const parsedTextSnippet =
