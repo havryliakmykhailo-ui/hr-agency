@@ -123,6 +123,15 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
             importConfirmedAt: now.toISOString(),
             importDateLocal: now.toISOString().slice(0, 10),
             sourceFileName: pendingImportDraft.fileName,
+            parseDebug: pendingImportDraft.parseDebug
+              ? {
+                  usedOcr: Boolean(pendingImportDraft.parseDebug.usedOcr),
+                  notes: pendingImportDraft.parseDebug.notes || null,
+                  transcriptSnippet: pendingImportDraft.parseDebug.transcriptSnippet || null,
+                  parsedTextSnippet: pendingImportDraft.parseDebug.parsedTextSnippet || null,
+                  meta: pendingImportDraft.parseDebug.meta || null,
+                }
+              : null,
           },
         },
         pendingImportDraft.lines
@@ -270,6 +279,13 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           }
         }
 
+        const parsedTextSnippet =
+          typeof parsedFile.text === 'string' && parsedFile.text.trim()
+            ? parsedFile.text.trim().slice(0, 12_000)
+            : '';
+        const usedOcr = !(parsedFile.text && parsedFile.text.trim().length >= 50);
+        let transcriptSnippet = '';
+
         if (!structured) {
           structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
             ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
@@ -279,12 +295,17 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                 sourceText: parsedFile.text.slice(0, 180_000), // cap to keep structuring fast
                 tables: parsedFile.tables,
               })
-            : await geminiOcr<{ employees?: any[]; missingGlobal?: string[] }>({
+            : await (async () => {
+                const ocr = await geminiOcr<any>({
                 mode: 'timesheet',
                 file: uploadFile,
                 runId,
                 prompt,
+                includeTranscript: true,
               });
+                transcriptSnippet = String(ocr?.transcriptSnippet || '');
+                return ocr?.result as { employees?: any[]; missingGlobal?: string[] };
+              })();
         }
 
         // Hard fallback: if AI returned no employees, still try deterministic Brembo parse from full text.
@@ -493,6 +514,13 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
           factoryName,
           lines: newLines,
           parsedMatches,
+          parseDebug: {
+            usedOcr,
+            notes: parsedFile.notes,
+            transcriptSnippet: transcriptSnippet || undefined,
+            parsedTextSnippet: parsedTextSnippet || undefined,
+            meta: parsedFile.meta,
+          },
         });
 
         setIsUploading(false);

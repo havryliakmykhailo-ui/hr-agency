@@ -153,6 +153,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
 
   const mode = (body?.mode as OcrMode) || 'timesheet';
   const runId = safeString(body?.runId || 'run');
+  const includeTranscript = Boolean(body?.includeTranscript);
 
   const dataUrl = safeString(body?.dataUrl);
   const parts = extractDataUrlParts(dataUrl);
@@ -268,6 +269,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
 
       // Keep transcript bounded for stage 2 latency.
       const transcript = safeString(transcriptRaw, 120_000);
+      const transcriptSnippet = safeString(transcript, 12_000);
 
       const stage2Sys = [
         'You are an information-extraction engine.',
@@ -308,7 +310,14 @@ export default async function handler(req: IncomingMessage & { method?: string }
         return;
       }
 
-      jsonResponse(res, 200, { ok: true, runId, mode, model: usedStage1Model, result: parsed });
+      jsonResponse(res, 200, {
+        ok: true,
+        runId,
+        mode,
+        model: usedStage1Model,
+        result: parsed,
+        transcriptSnippet: includeTranscript ? transcriptSnippet : undefined,
+      });
       return;
     }
 

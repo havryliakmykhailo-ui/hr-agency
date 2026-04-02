@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import type { User, PayrollLine } from '../../../types';
 import { IconCheck } from '../../../components/Icons';
 import { PAYROLL_BATCH_PREVIEW_COLS } from '../../../components/finance/payrollBatchPreview';
@@ -12,6 +12,7 @@ export const PayrollImportConfirmPanel: React.FC<{
   onCancel: () => void;
   onConfirmSave: () => void;
 }> = ({ draft: pd, users, isConfirmingImport, onBackdropClick, onCancel, onConfirmSave }) => {
+  const [showDebug, setShowDebug] = useState(false);
   const sortedPreview = [...pd.lines].sort((a, b) => {
     const na = users.find((u) => u.id === a.workerId)?.name || '';
     const nb = users.find((u) => u.id === b.workerId)?.name || '';
@@ -36,6 +37,17 @@ export const PayrollImportConfirmPanel: React.FC<{
     month: 'long',
     year: 'numeric',
   });
+  const debugText = useMemo(() => {
+    const d = pd.parseDebug;
+    if (!d) return '';
+    const parts: string[] = [];
+    parts.push(`usedOcr: ${d.usedOcr ? 'true' : 'false'}`);
+    if (d.notes?.length) parts.push(`notes:\n- ${d.notes.join('\n- ')}`);
+    if (d.transcriptSnippet) parts.push(`\nOCR transcript snippet:\n${d.transcriptSnippet}`);
+    if (d.parsedTextSnippet) parts.push(`\nParsed text snippet:\n${d.parsedTextSnippet}`);
+    if (d.meta) parts.push(`\nmeta:\n${JSON.stringify(d.meta, null, 2)}`);
+    return parts.join('\n');
+  }, [pd.parseDebug]);
 
   return (
     <div
@@ -123,6 +135,29 @@ export const PayrollImportConfirmPanel: React.FC<{
                 </div>
               ))}
             </div>
+          </div>
+        )}
+        {pd.parseDebug && (
+          <div className="px-4 sm:px-6 py-3 border-b border-surface-100 dark:border-surface-800 bg-surface-50/60 dark:bg-surface-950/40">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="text-xs font-bold text-surface-700 dark:text-surface-300">
+                Діагностика парсингу: {pd.parseDebug.usedOcr ? 'OCR' : 'Текст з PDF'} {pd.parseDebug.notes?.length ? `• нотаток: ${pd.parseDebug.notes.length}` : ''}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDebug((v) => !v)}
+                className="text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-xl border border-surface-200 dark:border-surface-700 bg-white/70 dark:bg-surface-900/40 text-surface-700 dark:text-surface-200 hover:opacity-90 w-full sm:w-auto"
+              >
+                {showDebug ? 'Сховати' : 'Показати'} текст
+              </button>
+            </div>
+            {showDebug && (
+              <textarea
+                readOnly
+                value={debugText}
+                className="mt-3 w-full min-h-[160px] max-h-[340px] resize-y bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 rounded-2xl p-3 font-mono text-[11px] text-surface-700 dark:text-surface-200"
+              />
+            )}
           </div>
         )}
         <div className="overflow-x-auto overflow-y-auto max-h-[min(65vh,900px)] flex-1">

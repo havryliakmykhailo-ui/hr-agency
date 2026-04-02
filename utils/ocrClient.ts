@@ -14,6 +14,7 @@ export async function geminiOcr<T = any>(args: {
   file: File;
   prompt: string;
   runId: string;
+  includeTranscript?: boolean;
 }): Promise<T> {
   // Guard against very large payloads (Vercel timeouts). Prefer parse+structure for text-based files.
   const MAX_BYTES_FOR_OCR = 7_000_000; // ~7MB raw file; base64 is larger
@@ -30,6 +31,7 @@ export async function geminiOcr<T = any>(args: {
       dataUrl,
       prompt: args.prompt,
       runId: args.runId,
+      includeTranscript: Boolean(args.includeTranscript),
     }),
   });
   const raw = await res.text();
@@ -49,7 +51,7 @@ export async function geminiOcr<T = any>(args: {
     throw new Error(serverMsg || `OCR failed (${res.status})`);
   }
 
-  return json.result as T;
+  return json as T;
 }
 
 export async function parseFile(args: { file: File }): Promise<{
