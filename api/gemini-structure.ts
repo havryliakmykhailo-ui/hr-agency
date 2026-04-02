@@ -108,8 +108,9 @@ export default async function handler(req: IncomingMessage & { method?: string }
 
     const genai = new GoogleGenerativeAI(apiKey);
 
-    const baseSchema = mode === 'timesheet'
-      ? {
+    const baseSchema =
+      mode === 'timesheet'
+        ? {
           employees: [
             {
               fullName: 'string',
@@ -142,9 +143,54 @@ export default async function handler(req: IncomingMessage & { method?: string }
           ],
           missingGlobal: ['string'],
         }
-      : {
-          extracted: 'object',
-        };
+        : mode === 'table_mapping'
+          ? {
+              version: '1',
+              headerRowIndex: 'number',
+              columnMapping: {
+                // identity
+                personalNumber: 'string|null',
+                firstName: 'string|null',
+                lastName: 'string|null',
+                fullName: 'string|null',
+                workplace: 'string|null',
+
+                // hours
+                baseHours: 'string|null',
+                totalWorkedHours: 'string|null',
+                nightHours: 'string|null',
+                weekendHoursTotal: 'string|null',
+                saturdayHours: 'string|null',
+                sundayHours: 'string|null',
+                holidayHours: 'string|null',
+                overtimeHours: 'string|null',
+                overtimeWeekendHours: 'string|null',
+                vacationHours: 'string|null',
+                sickLeaveHours: 'string|null',
+                safetyBreakHours: 'string|null',
+                restBreakHours: 'string|null',
+
+                // money (numeric columns)
+                hourlyRate: 'string|null',
+                gross: 'string|null',
+                net: 'string|null',
+                prumerVydalek: 'string|null',
+                premium: 'string|null',
+                bonus: 'string|null',
+                housingCompensation: 'string|null',
+                nepetrzityProvozBonusCzk: 'string|null',
+
+                // aggregates: list of column names
+                otherBonuses: ['string'],
+                deductions: ['string'],
+                rawKeep: ['string'],
+              },
+              notes: ['string'],
+              missingGlobal: ['string'],
+            }
+          : {
+              extracted: 'object',
+            };
 
     const prompt = [
       'You extract structured data from payroll/timesheet files.',

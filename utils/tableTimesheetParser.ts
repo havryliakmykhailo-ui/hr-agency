@@ -168,6 +168,145 @@ export function extractCsvHeaderAndSamples(args: { csv: string; maxSampleRows?: 
   return { header, headerRowIndex, sampleRows };
 }
 
+export type TableColumnMappingV1 = {
+  version: 1;
+  headerRowIndex: number;
+  columnMapping: {
+    personalNumber?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    fullName?: string | null;
+    workplace?: string | null;
+
+    baseHours?: string | null;
+    totalWorkedHours?: string | null;
+    nightHours?: string | null;
+    weekendHoursTotal?: string | null;
+    saturdayHours?: string | null;
+    sundayHours?: string | null;
+    holidayHours?: string | null;
+    overtimeHours?: string | null;
+    overtimeWeekendHours?: string | null;
+    vacationHours?: string | null;
+    sickLeaveHours?: string | null;
+    safetyBreakHours?: string | null;
+    restBreakHours?: string | null;
+
+    hourlyRate?: string | null;
+    gross?: string | null;
+    net?: string | null;
+    prumerVydalek?: string | null;
+    premium?: string | null;
+    bonus?: string | null;
+    housingCompensation?: string | null;
+    nepetrzityProvozBonusCzk?: string | null;
+
+    otherBonuses?: string[];
+    deductions?: string[];
+    rawKeep?: string[];
+  };
+  notes?: string[];
+  missingGlobal?: string[];
+};
+
+function idxByHeader(header: string[], colName: string | null | undefined): number {
+  if (!colName) return -1;
+  const target = norm(colName);
+  if (!target) return -1;
+  const idx = header.map(norm).findIndex((h) => h === target);
+  return idx;
+}
+
+function sumMapped(row: string[], header: string[], cols: string[] | null | undefined): number | null {
+  if (!cols?.length) return null;
+  let sum = 0;
+  let any = false;
+  for (const c of cols) {
+    const idx = idxByHeader(header, c);
+    if (idx < 0) continue;
+    const n = parseNum(pickCell(row, idx));
+    if (n == null) continue;
+    sum += n;
+    any = true;
+  }
+  return any ? sum : null;
+}
+
+export function parseTimesheetTableToEmployeesByMapping(args: {
+  csv: string;
+  mapping: TableColumnMappingV1;
+}): ParsedEmployee[] {
+  const rows = parseCsvRows(args.csv || '');
+  if (rows.length < 2) return [];
+  const headerRowIndex = Math.max(0, Number(args.mapping?.headerRowIndex || 0));
+  const header = (rows[headerRowIndex] || []).map((x) => String(x || '').trim());
+  const dataStartIdx = headerRowIndex + 1;
+  const m = args.mapping?.columnMapping || ({} as any);
+
+  const out: ParsedEmployee[] = [];
+  for (const r of rows.slice(dataStartIdx)) {
+    const firstName = pickCell(r, idxByHeader(header, m.firstName));
+    const lastName = pickCell(r, idxByHeader(header, m.lastName));
+    const fullNameDirect = pickCell(r, idxByHeader(header, m.fullName));
+    const fullName =
+      fullNameDirect ||
+      ((lastName || firstName) ? `${lastName || ''} ${firstName || ''}`.trim() : '') ||
+      '';
+    const personalNumber = pickCell(r, idxByHeader(header, m.personalNumber)) || '';
+    if (!fullName && !personalNumber) continue;
+
+    const baseHours = pickCell(r, idxByHeader(header, m.baseHours));
+    const totalWorkedHours = pickCell(r, idxByHeader(header, m.totalWorkedHours));
+    const overtimeHours = pickCell(r, idxByHeader(header, m.overtimeHours));
+    const computedOvertimeHours = (() => {
+      if (overtimeHours) return null;
+      const total = parseNum(totalWorkedHours);
+      const base = parseNum(baseHours);
+      if (total == null || base == null) return null;
+      const diff = total - base;
+      if (!Number.isFinite(diff) || diff <= 0) return null;
+      return diff;
+    })();
+
+    const otherBonuses = sumMapped(r, header, m.otherBonuses) ?? null;
+    const premium = parseNum(pickCell(r, idxByHeader(header, m.premium)));
+    const bonus = parseNum(pickCell(r, idxByHeader(header, m.bonus)));
+    const housingCompensation = parseNum(pickCell(r, idxByHeader(header, m.housingCompensation)));
+    const nepetrzityProvozBonusCzk = parseNum(pickCell(r, idxByHeader(header, m.nepetrzityProvozBonusCzk)));
+
+    out.push({
+      fullName: fullName || personalNumber || '—',
+      personalNumber: personalNumber || null,
+      totalWorkedHours: totalWorkedHours || null,
+      baseHours: baseHours || null,
+      overtimeHours: overtimeHours || computedOvertimeHours,
+      nightHours: pickCell(r, idxByHeader(header, m.nightHours)),
+      weekendHoursTotal: pickCell(r, idxByHeader(header, m.weekendHoursTotal)),
+      saturdayHours: pickCell(r, idxByHeader(header, m.saturdayHours)),
+      sundayHours: pickCell(r, idxByHeader(header, m.sundayHours)),
+      holidayHours: pickCell(r, idxByHeader(header, m.holidayHours)),
+      overtimeWeekendHours: pickCell(r, idxByHeader(header, m.overtimeWeekendHours)),
+      vacationHours: pickCell(r, idxByHeader(header, m.vacationHours)),
+      sickLeaveHours: pickCell(r, idxByHeader(header, m.sickLeaveHours)),
+      safetyBreakHours: pickCell(r, idxByHeader(header, m.safetyBreakHours)),
+      restBreakHours: pickCell(r, idxByHeader(header, m.restBreakHours)),
+
+      hourlyRate: parseNum(pickCell(r, idxByHeader(header, m.hourlyRate))),
+      gross: parseNum(pickCell(r, idxByHeader(header, m.gross))),
+      net: parseNum(pickCell(r, idxByHeader(header, m.net))),
+      prumerVydalek: parseNum(pickCell(r, idxByHeader(header, m.prumerVydalek))),
+
+      premium: premium ?? null,
+      bonus: bonus ?? null,
+      housingCompensation: housingCompensation ?? null,
+      otherBonuses: otherBonuses ?? null,
+      nepetrzityProvozBonusCzk: nepetrzityProvozBonusCzk ?? null,
+      missingFields: [],
+    });
+  }
+  return out;
+}
+
 export function parseTimesheetTableToEmployees(args: { csv: string; factoryPrompt?: string }): ParsedEmployee[] {
   const rows = parseCsvRows(args.csv || '');
   if (rows.length < 2) return [];
