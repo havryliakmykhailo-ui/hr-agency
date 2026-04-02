@@ -7,6 +7,7 @@ import {
 } from '../../types';
 import { supabase } from '../../src/lib/supabase';
 import { newPayrollMetaId, payrollCoefficientToRow, payrollTemplateToRow } from '../../utils/payrollMetaDb';
+import { devIngest } from '../../utils/devIngest';
 
 function newUuidLike(prefix: string) {
   try {
@@ -153,9 +154,20 @@ export const usePayrollActions = (
     const worker = current.users.find(u => u.id === workerId);
     if (!worker) return;
 
-    // #region agent log
-    fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H2',location:'contexts/store/usePayrollActions.ts:requestAdvance:entry',message:'requestAdvance called',data:{workerId,workerName:worker.name,amount,calledByUserId:currentUser?.id||null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
+    devIngest({
+      sessionId: 'e03451',
+      runId: 'pre-fix',
+      hypothesisId: 'H2',
+      location: 'contexts/store/usePayrollActions.ts:requestAdvance:entry',
+      message: 'requestAdvance called',
+      data: {
+        workerId,
+        workerName: worker.name,
+        amount,
+        calledByUserId: currentUser?.id || null,
+      },
+      timestamp: Date.now(),
+    });
 
     addAuditLog('CREATE', 'Аванси', `Запит авансу\n${worker?.name || 'Невідомо'}\n${amount} CZK`);
 
@@ -360,9 +372,21 @@ export const usePayrollActions = (
     if (!batch) return;
 
     const lines = current.payrollLines.filter(l => l.batchId === batchId);
-    // #region agent log
-    fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H4',location:'contexts/store/usePayrollActions.ts:applyPayrollBatch:entry',message:'applyPayrollBatch called',data:{batchId,batchMonth:batch.month,factoryId:batch.factoryId,linesCount:lines.length,detectedAdvancesSum:lines.reduce((s,l)=>s+(l.detectedAdvancesTotal||0),0)},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
+    devIngest({
+      sessionId: 'e03451',
+      runId: 'pre-fix',
+      hypothesisId: 'H4',
+      location: 'contexts/store/usePayrollActions.ts:applyPayrollBatch:entry',
+      message: 'applyPayrollBatch called',
+      data: {
+        batchId,
+        batchMonth: batch.month,
+        factoryId: batch.factoryId,
+        linesCount: lines.length,
+        detectedAdvancesSum: lines.reduce((s, l) => s + ((l as any).detectedAdvancesTotal || 0), 0),
+      },
+      timestamp: Date.now(),
+    });
     
     addAuditLog('APPLY', 'Зарплати', `Застосовано відомість\nМісяць: ${batch.month}`);
     
@@ -449,9 +473,23 @@ export const usePayrollActions = (
       const newAdvances = [...prev.advances];
 
       lines.forEach(line => {
-        // #region agent log
-        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H4',location:'contexts/store/usePayrollActions.ts:applyPayrollBatch:line',message:'Applying payroll line',data:{batchId,batchMonth:batch.month,workerId:line.workerId,hours:line.hours,rate:line.rate,net:line.net,detectedAdvancesTotal:line.detectedAdvancesTotal||0},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
+        devIngest({
+          sessionId: 'e03451',
+          runId: 'pre-fix',
+          hypothesisId: 'H4',
+          location: 'contexts/store/usePayrollActions.ts:applyPayrollBatch:line',
+          message: 'Applying payroll line',
+          data: {
+            batchId,
+            batchMonth: batch.month,
+            workerId: line.workerId,
+            hours: (line as any).hours,
+            rate: (line as any).rate,
+            net: (line as any).net,
+            detectedAdvancesTotal: (line as any).detectedAdvancesTotal || 0,
+          },
+          timestamp: Date.now(),
+        });
         const existingIdx = newPayrolls.findIndex(p => p.workerId === line.workerId && p.month === batch.month);
         const pb = parsedBreakdownFromLine(line);
         const otherBonusesMerged =

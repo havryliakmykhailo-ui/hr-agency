@@ -11,6 +11,7 @@ import {
 import { AIAssistant } from './components/AIAssistant';
 import { NotificationCenter } from './components/NotificationCenter';
 import { Toaster } from 'sonner';
+import { devIngest } from './utils/devIngest';
 
 // Pages
 import Dashboard from './pages/Dashboard';
@@ -540,24 +541,18 @@ const RegistrationScreen: React.FC<{ token: string, onDone: () => void }> = ({ t
     setIsSubmitting(true);
     try {
       const res = await registerWorkerViaLink(token, email, password);
-      // #region agent log
-      fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'e03451' },
-        body: JSON.stringify({
-          sessionId: 'e03451',
-          location: 'App.tsx:RegistrationScreen:submitResult',
-          message: 'registerWorkerViaLink result',
-          data: {
-            ok: res === true,
-            errLen: typeof res === 'string' ? res.length : 0,
-            runId: 'post-fix',
-            hypothesisId: 'H5',
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
+      devIngest({
+        sessionId: 'e03451',
+        location: 'App.tsx:RegistrationScreen:submitResult',
+        message: 'registerWorkerViaLink result',
+        data: {
+          ok: res === true,
+          errLen: typeof res === 'string' ? res.length : 0,
+          runId: 'post-fix',
+          hypothesisId: 'H5',
+        },
+        timestamp: Date.now(),
+      });
       if (res === true) {
         setSuccess(true);
       } else {

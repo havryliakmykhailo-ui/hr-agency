@@ -4,6 +4,7 @@ import { useStore } from '../contexts/StoreContext';
 import { IconBot, IconCheck, IconX } from './Icons';
 import { t } from '../constants';
 import { motion } from 'framer-motion';
+import { devIngest } from '../utils/devIngest';
 
 interface AIAssistantProps {
   user: User;
@@ -55,9 +56,15 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ user, screenKey }) => 
   const handleAction = (action: AIAction) => {
     switch (action) {
       case 'REQUEST_ADVANCE':
-        // #region agent log
-        fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H2',location:'components/AIAssistant.tsx:handleAction:REQUEST_ADVANCE',message:'AI action REQUEST_ADVANCE invoked',data:{workerId:user.id,workerName:user.name,amount:1000},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
+        devIngest({
+          sessionId: 'e03451',
+          runId: 'pre-fix',
+          hypothesisId: 'H2',
+          location: 'components/AIAssistant.tsx:handleAction:REQUEST_ADVANCE',
+          message: 'AI action REQUEST_ADVANCE invoked',
+          data: { workerId: user.id, workerName: user.name, amount: 1000 },
+          timestamp: Date.now(),
+        });
         requestAdvance(user.id, 1000);
         setMessages(prev => [...prev, {
           id: `msg-${Date.now()}`,

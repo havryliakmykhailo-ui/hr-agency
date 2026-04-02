@@ -28,6 +28,7 @@ import { PayrollTotalFooter } from './panels/PayrollTotalFooter';
 import { PayrollQrPayModal } from './panels/PayrollQrPayModal';
 import { PayrollImportConfirmPanel } from './panels/PayrollImportConfirmPanel';
 import { PayrollUploadModal } from './panels/PayrollUploadModal';
+import { devIngest } from '../../utils/devIngest';
 
 export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
   const { payrolls, payrollBatches, payrollLines, users, advances, factories, addPayrollBatch, applyPayrollBatch, updatePayroll, confirmPayroll, addAuditLog } = useStore();
@@ -159,9 +160,21 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
     }
 
     setIsUploading(true);
-    // #region agent log
-    fetch('http://127.0.0.1:7611/ingest/9d08462b-c6fb-479d-a646-413bd18c1de3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'e03451'},body:JSON.stringify({sessionId:'e03451',runId:'pre-fix',hypothesisId:'H1',location:'pages/finance/PayrollContent.tsx:handleUploadSubmit:entry',message:'Payroll upload submit (before parse)',data:{uploadMonth,uploadFactory,uploadFileName:uploadFile.name,uploadFileType:uploadFile.type,uploadFileSize:uploadFile.size},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
+    devIngest({
+      sessionId: 'e03451',
+      runId: 'pre-fix',
+      hypothesisId: 'H1',
+      location: 'pages/finance/PayrollContent.tsx:handleUploadSubmit:entry',
+      message: 'Payroll upload submit (before parse)',
+      data: {
+        uploadMonth,
+        uploadFactory,
+        uploadFileName: uploadFile.name,
+        uploadFileType: uploadFile.type,
+        uploadFileSize: uploadFile.size,
+      },
+      timestamp: Date.now(),
+    });
     (async () => {
       try {
         const runId = `ts_${uploadFactory}_${uploadMonth}_${Date.now()}`;
