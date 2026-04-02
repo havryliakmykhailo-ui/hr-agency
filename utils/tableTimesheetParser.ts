@@ -164,7 +164,10 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
     /prijmeni|příjmení|surname/i,
     /full name/i,
   ]);
+  const colFirstName = pickCol(header, [/\bjmeno\b|jméno|first\s*name|given\s*name/i]);
+  const colLastName = pickCol(header, [/prijmeni|příjmení|last\s*name|surname/i]);
   const colPersonal = pickCol(header, [/osobni\s*cislo|osobni|personal\s*number|employee\s*no|табел|id/i]);
+  const colOsCislo = pickCol(header, [/\bos\.?\s*cislo\b|os\.?\s*č[ií]slo/i]);
   const colHours = pickCol(header, [/celkova.*odprac|total.*hours|odpracovane.*hod|год\.\s*загал|hours\s*total|hod\.\s*zagal/i]);
   const colBaseHours = pickCol(header, [/zakladn.*hod|base\s*hours|regular\s*hours|базов/i]);
   const colOdpoledni = pickCol(header, [/odpoledn.*14.*22|odpoledn|14\s*[-–]\s*22|14\s*22|післяобід/i]);
@@ -207,8 +210,12 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
 
   const out: ParsedEmployee[] = [];
   for (const r of rows.slice(dataStartIdx)) {
-    const fullName = pickCell(r, colName) || '';
-    const personalNumber = pickCell(r, colPersonal) || '';
+    const firstName = pickCell(r, colFirstName) || '';
+    const lastName = pickCell(r, colLastName) || '';
+    const fullNameFromSplit =
+      (lastName || firstName) ? `${lastName} ${firstName}`.trim() : '';
+    const fullName = fullNameFromSplit || (pickCell(r, colName) || '');
+    const personalNumber = pickCell(r, colOsCislo) || pickCell(r, colPersonal) || '';
     // Skip empty rows
     if (!fullName && !personalNumber) continue;
 
@@ -237,6 +244,18 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
       moneyHoliday != null ? String(moneyHoliday) : null
     );
 
+    // If overtime hours column is missing, compute from total - base when possible.
+    const computedOvertimeHours = (() => {
+      if (ovtHoursProxy) return null;
+      const total = parseNum(pickCell(r, colHours));
+      const base = parseNum(pickCell(r, colBaseHours));
+      if (total == null || base == null) return null;
+      const diff = total - base;
+      if (!Number.isFinite(diff) || diff <= 0) return null;
+      // keep numeric hours; PayrollContent accepts string|number and later normalizes
+      return diff;
+    })();
+
     out.push({
       fullName: fullName || personalNumber || '—',
       personalNumber: personalNumber || null,
@@ -249,7 +268,7 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
       sundayHours: sun,
       // If Cromadora stores holiday/overtime as money columns, do NOT force them into hour fields.
       holidayHours: holidayHoursProxy,
-      overtimeHours: ovtHoursProxy,
+      overtimeHours: ovtHoursProxy || computedOvertimeHours,
       overtimeWeekendHours: ovtWeekendProxy,
       safetyBreakHours: pickCell(r, colSafetyBreak),
       restBreakHours: pickCell(r, colRestBreak),
