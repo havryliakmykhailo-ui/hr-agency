@@ -177,7 +177,7 @@ export default async function handler(req: IncomingMessage & { method?: string }
       tables?.length
         ? '## Source tables (CSV):\n' + tables
             .slice(0, 6)
-            .map((t: any, idx: number) => `--- TABLE ${idx + 1}: ${safeString(t?.name, 120) || 'Sheet'} ---\n${safeString(t?.csv, 200_000)}`)
+            .map((t: any, idx: number) => `--- TABLE ${idx + 1}: ${safeString(t?.name, 120) || 'Sheet'} ---\n${safeString(t?.csv, 40_000)}`)
             .join('\n\n')
         : '',
     ].filter(Boolean).join('\n');

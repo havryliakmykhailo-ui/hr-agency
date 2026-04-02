@@ -12,10 +12,19 @@ export type ParsedClientFile = {
 };
 
 const MAX_TEXT_CHARS = 300_000;
-const MAX_TABLE_CHARS = 200_000;
+// Keep XLSX/CSV payloads small enough for serverless + model latency.
+const MAX_TABLE_CHARS = 50_000;
+const MAX_TABLE_LINES = 700;
 
 function safeString(s: string, max: number) {
   return s.length > max ? s.slice(0, max) : s;
+}
+
+function trimLines(s: string, maxLines: number): string {
+  if (!s) return '';
+  const lines = s.split('\n');
+  if (lines.length <= maxLines) return s;
+  return lines.slice(0, maxLines).join('\n');
 }
 
 async function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
@@ -123,9 +132,10 @@ async function parseXlsxToTables(file: File): Promise<{ text: string; tables: { 
   for (const sheetName of wb.SheetNames || []) {
     const ws = wb.Sheets[sheetName];
     if (!ws) continue;
-    const csv = XLSX.utils.sheet_to_csv(ws, { FS: ',', RS: '\n', blankrows: false }).trim();
+    const csvRaw = XLSX.utils.sheet_to_csv(ws, { FS: ',', RS: '\n', blankrows: false }).trim();
+    const csv = safeString(trimLines(csvRaw, MAX_TABLE_LINES), MAX_TABLE_CHARS);
     if (!csv) continue;
-    tables.push({ name: sheetName, csv: safeString(csv, MAX_TABLE_CHARS) });
+    tables.push({ name: sheetName, csv });
   }
   const joined = tables.map(t => `--- SHEET: ${t.name} ---\n${t.csv}`).join('\n\n');
   return { tables, text: safeString(normalizeText(joined), MAX_TEXT_CHARS) };
