@@ -8,6 +8,11 @@ import {
   fetchRooms, fetchBeds, fetchChatMessages, fetchChatGroups,
   fetchPayrollBatches, fetchPayrollLines, fetchPayrolls,
   fetchAdvances, fetchWorkerRequests,
+  fetchWorkerNotes,
+  fetchWorkerDocuments,
+  fetchTasks, fetchNotes, fetchBroadcasts, fetchSystemRequests,
+  fetchBlacklist, fetchQnA, fetchAiLogs, fetchAuditLogs, fetchAppNotifications,
+  fetchShiftSchedules, fetchWorkerShiftAccesses, fetchShifts,
   fetchPayrollCoefficients, fetchPayrollTemplates,
   fetchWorkerGeneratedDocuments,
   fetchAppState 
@@ -41,6 +46,22 @@ function stripPayrollFromAppState(appState: Record<string, any> | null | undefin
   delete s.payrollCoefficients;
   delete s.payrollTemplates;
   delete s.workerGeneratedDocuments;
+  // DB-backed entities (source of truth is tables, not app_state)
+  delete s.advances;
+  delete s.workerRequests;
+  delete s.documents;
+  delete s.tasks;
+  delete s.notes;
+  delete s.broadcasts;
+  delete s.requests;
+  delete s.blacklist;
+  delete s.qna;
+  delete s.aiLogs;
+  delete s.auditLogs;
+  delete s.notifications;
+  delete s.shiftSchedules;
+  delete s.workerShiftAccesses;
+  delete s.shifts;
   return s;
 }
 
@@ -72,10 +93,24 @@ export const StoreProvider: React.FC<{
           fetchChatMessages(),
           fetchChatGroups(),
           fetchAdvances(),
+          fetchWorkerNotes(),
+          fetchWorkerDocuments(),
           fetchPayrollBatches(),
           fetchPayrollLines(),
           fetchPayrolls(),
           fetchWorkerRequests(),
+          fetchTasks(),
+          fetchNotes(),
+          fetchBroadcasts(),
+          fetchSystemRequests(),
+          fetchBlacklist(),
+          fetchQnA(),
+          fetchAiLogs(),
+          fetchAuditLogs(),
+          fetchAppNotifications(),
+          fetchShiftSchedules(),
+          fetchWorkerShiftAccesses(),
+          fetchShifts(),
           fetchPayrollCoefficients(),
           fetchPayrollTemplates(),
           fetchWorkerGeneratedDocuments(),
@@ -92,10 +127,24 @@ export const StoreProvider: React.FC<{
           chatMessagesRes,
           chatGroupsRes,
           advancesRes,
+          workerNotesRes,
+          workerDocumentsRes,
           payrollBatchesRes,
           payrollLinesRes,
           payrollsRes,
           workerRequestsRes,
+          tasksRes,
+          notesRes,
+          broadcastsRes,
+          systemRequestsRes,
+          blacklistRes,
+          qnaRes,
+          aiLogsRes,
+          auditLogsRes,
+          appNotificationsRes,
+          shiftSchedulesRes,
+          workerShiftAccessesRes,
+          shiftsRes,
           payrollCoefficientsRes,
           payrollTemplatesRes,
           workerGeneratedDocumentsRes,
@@ -112,12 +161,27 @@ export const StoreProvider: React.FC<{
         const chatMessages = chatMessagesRes.status === 'fulfilled' ? chatMessagesRes.value : [];
         const chatGroups = chatGroupsRes.status === 'fulfilled' ? chatGroupsRes.value : [];
         const advances = advancesRes.status === 'fulfilled' ? advancesRes.value : [];
+        const workerNotes = workerNotesRes.status === 'fulfilled' ? workerNotesRes.value : [];
+        const documents = workerDocumentsRes.status === 'fulfilled' ? workerDocumentsRes.value : [];
         const payrollBatches = payrollBatchesRes.status === 'fulfilled' ? payrollBatchesRes.value : [];
         const payrollLinesRaw = payrollLinesRes.status === 'fulfilled' ? payrollLinesRes.value : [];
         const payrollLines = mergePayrollLinesWithBatchExtras(payrollLinesRaw, payrollBatches);
         const payrollsRaw = payrollsRes.status === 'fulfilled' ? payrollsRes.value : [];
         const payrolls = hydratePayrollFromParsedBreakdown(payrollsRaw);
         const workerRequests = workerRequestsRes.status === 'fulfilled' ? workerRequestsRes.value : [];
+        const tasks = tasksRes.status === 'fulfilled' ? tasksRes.value : [];
+        const notes = notesRes.status === 'fulfilled' ? notesRes.value : [];
+        const broadcasts = broadcastsRes.status === 'fulfilled' ? broadcastsRes.value : [];
+        const requests = systemRequestsRes.status === 'fulfilled' ? systemRequestsRes.value : [];
+        const blacklist = blacklistRes.status === 'fulfilled' ? blacklistRes.value : [];
+        const qna = qnaRes.status === 'fulfilled' ? qnaRes.value : [];
+        const aiLogs = aiLogsRes.status === 'fulfilled' ? aiLogsRes.value : [];
+        const auditLogs = auditLogsRes.status === 'fulfilled' ? auditLogsRes.value : [];
+        const notifications = appNotificationsRes.status === 'fulfilled' ? appNotificationsRes.value : [];
+        const shiftSchedules = shiftSchedulesRes.status === 'fulfilled' ? shiftSchedulesRes.value : [];
+        const workerShiftAccesses =
+          workerShiftAccessesRes.status === 'fulfilled' ? workerShiftAccessesRes.value : [];
+        const shifts = shiftsRes.status === 'fulfilled' ? shiftsRes.value : [];
         const payrollCoefficients =
           payrollCoefficientsRes.status === 'fulfilled' ? payrollCoefficientsRes.value : [];
         const payrollTemplates =
@@ -139,10 +203,24 @@ export const StoreProvider: React.FC<{
           chatGroups,
           ...appState,
           advances,
+          workerNotes,
+          documents,
           payrollBatches,
           payrollLines,
           payrolls,
           workerRequests,
+          tasks,
+          notes,
+          broadcasts,
+          requests,
+          blacklist,
+          qna,
+          aiLogs,
+          auditLogs,
+          notifications,
+          shiftSchedules,
+          workerShiftAccesses,
+          shifts,
           payrollCoefficients,
           payrollTemplates,
           workerGeneratedDocuments,

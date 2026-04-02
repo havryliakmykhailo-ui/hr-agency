@@ -275,11 +275,22 @@ export const useFactoryActions = (
   );
 
   const addTask = useCallback((task: Omit<Task, 'id' | 'createdAt'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     addAuditLog('CREATE', 'Завдання', `Додано завдання\n${task.title}`);
+    const row: Task = { ...task, id, createdAt } as any;
     setState(prev => ({
       ...prev,
-      tasks: [{ ...task, id: `t${Date.now()}`, createdAt: new Date().toISOString() }, ...prev.tasks],
+      tasks: [row, ...prev.tasks],
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('tasks').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, tasks: prev.tasks.filter(t => t.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти завдання');
+      }
+    })();
   }, [setState, addAuditLog]);
 
   const updateTask = useCallback((id: string, data: Partial<Task>) => {
@@ -288,6 +299,11 @@ export const useFactoryActions = (
       ...prev,
       tasks: prev.tasks.map(t => (t.id === id ? { ...t, ...data } : t)),
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('tasks').update(data as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити завдання');
+    })();
   }, [setState, addAuditLog]);
 
   const deleteTask = useCallback((id: string) => {
@@ -296,14 +312,30 @@ export const useFactoryActions = (
       ...prev,
       tasks: prev.tasks.filter(t => t.id !== id),
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('tasks').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити завдання');
+    })();
   }, [setState, addAuditLog]);
 
   const addShiftSchedule = useCallback((schedule: Omit<ShiftSchedule, 'id' | 'createdAt'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     addAuditLog('CREATE', 'Графіки', `Додано графік\n${schedule.name}`);
+    const row: ShiftSchedule = { ...schedule, id, createdAt } as any;
     setState(prev => ({
       ...prev,
-      shiftSchedules: [{ ...schedule, id: `sch${Date.now()}`, createdAt: new Date().toISOString() }, ...prev.shiftSchedules],
+      shiftSchedules: [row, ...prev.shiftSchedules],
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('shift_schedules').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, shiftSchedules: prev.shiftSchedules.filter(s => s.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти графік');
+      }
+    })();
   }, [setState, addAuditLog]);
 
   const updateShiftSchedule = useCallback((id: string, data: Partial<ShiftSchedule>) => {
@@ -312,6 +344,11 @@ export const useFactoryActions = (
       ...prev,
       shiftSchedules: prev.shiftSchedules.map(s => (s.id === id ? { ...s, ...data } : s)),
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('shift_schedules').update(data as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити графік');
+    })();
   }, [setState, addAuditLog]);
 
   const deleteShiftSchedule = useCallback((id: string) => {
@@ -320,20 +357,27 @@ export const useFactoryActions = (
       ...prev,
       shiftSchedules: prev.shiftSchedules.filter(s => s.id !== id),
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('shift_schedules').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити графік');
+    })();
   }, [setState, addAuditLog]);
 
   const updateWorkerShiftAccess = useCallback(
     (workerId: string, factoryId: string, allowedShiftIds: string[]) => {
       addAuditLog('EDIT', 'Доступ до графіків', `Оновлено доступ для працівника\nID: ${workerId}`);
+      const now = new Date().toISOString();
+      const existing = stateRef.current.workerShiftAccesses.find(a => a.workerId === workerId && a.factoryId === factoryId);
+      const optimisticId = existing?.id ?? crypto.randomUUID();
+
       setState(prev => {
-        const existing = prev.workerShiftAccesses.find(a => a.workerId === workerId && a.factoryId === factoryId);
-        if (existing) {
+        const ex = prev.workerShiftAccesses.find(a => a.workerId === workerId && a.factoryId === factoryId);
+        if (ex) {
           return {
             ...prev,
             workerShiftAccesses: prev.workerShiftAccesses.map(a =>
-              a.workerId === workerId && a.factoryId === factoryId
-                ? { ...a, allowedShiftIds, updatedAt: new Date().toISOString() }
-                : a
+              a.workerId === workerId && a.factoryId === factoryId ? { ...a, allowedShiftIds, updatedAt: now } : a
             ),
           };
         }
@@ -341,16 +385,32 @@ export const useFactoryActions = (
           ...prev,
           workerShiftAccesses: [
             ...prev.workerShiftAccesses,
-            {
-              id: `wsa${Date.now()}`,
-              workerId,
-              factoryId,
-              allowedShiftIds,
-              updatedAt: new Date().toISOString(),
-            },
+            { id: optimisticId, workerId, factoryId, allowedShiftIds, updatedAt: now } as any,
           ],
         };
       });
+
+      void (async () => {
+        if (existing) {
+          const { error } = await supabase
+            .from('worker_shift_access')
+            .update({ allowedShiftIds, updatedAt: now } as any)
+            .eq('id', existing.id);
+          if (error) toast.error(error.message || 'Не вдалося оновити доступ до графіків');
+          return;
+        }
+        const row = {
+          id: optimisticId,
+          workerId,
+          factoryId,
+          allowedShiftIds,
+          selectedShiftId: null,
+          selectionStatus: null,
+          updatedAt: now,
+        };
+        const { error } = await supabase.from('worker_shift_access').insert(row as any);
+        if (error) toast.error(error.message || 'Не вдалося надати доступ до графіків');
+      })();
 
       addNotification({
         userId: workerId,
@@ -360,20 +420,31 @@ export const useFactoryActions = (
         linkTo: 'DASHBOARD',
       });
     },
-    [setState, addAuditLog, addNotification]
+    [setState, addAuditLog, addNotification, stateRef]
   );
 
   const selectWorkerShift = useCallback(
     (workerId: string, shiftId: string) => {
       addAuditLog('STATUS CHANGE', 'Вибір графіка', `Працівник вибрав графік\nID: ${shiftId}`);
+      const now = new Date().toISOString();
       setState(prev => ({
         ...prev,
         workerShiftAccesses: prev.workerShiftAccesses.map(a =>
           a.workerId === workerId
-            ? { ...a, selectedShiftId: shiftId, selectionStatus: 'PENDING', updatedAt: new Date().toISOString() }
+            ? { ...a, selectedShiftId: shiftId, selectionStatus: 'PENDING', updatedAt: now }
             : a
         ),
       }));
+
+      void (async () => {
+        const access = stateRef.current.workerShiftAccesses.find(a => a.workerId === workerId);
+        if (!access) return;
+        const { error } = await supabase
+          .from('worker_shift_access')
+          .update({ selectedShiftId: shiftId, selectionStatus: 'PENDING', updatedAt: now } as any)
+          .eq('id', access.id);
+        if (error) toast.error(error.message || 'Не вдалося зберегти вибір графіка');
+      })();
 
       const current = stateRef.current;
       const worker = current.users.find(u => u.id === workerId);
@@ -393,14 +464,25 @@ export const useFactoryActions = (
   const updateWorkerShiftStatus = useCallback(
     (workerId: string, status: 'PENDING' | 'APPROVED' | 'REJECTED') => {
       addAuditLog('STATUS CHANGE', 'Статус графіка', `Оновлено статус графіка працівника\nID: ${workerId}`);
+      const now = new Date().toISOString();
       setState(prev => ({
         ...prev,
         workerShiftAccesses: prev.workerShiftAccesses.map(a =>
           a.workerId === workerId
-            ? { ...a, selectionStatus: status, updatedAt: new Date().toISOString() }
+            ? { ...a, selectionStatus: status, updatedAt: now }
             : a
         ),
       }));
+
+      void (async () => {
+        const access = stateRef.current.workerShiftAccesses.find(a => a.workerId === workerId);
+        if (!access) return;
+        const { error } = await supabase
+          .from('worker_shift_access')
+          .update({ selectionStatus: status, updatedAt: now } as any)
+          .eq('id', access.id);
+        if (error) toast.error(error.message || 'Не вдалося оновити статус графіка');
+      })();
 
       addNotification({
         userId: workerId,

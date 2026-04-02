@@ -30,7 +30,7 @@ export const useWorkerActions = (
   const addWorkerNote = useCallback((note: Omit<WorkerNote, 'id' | 'createdAt' | 'updatedAt'>) => {
     const newNote: WorkerNote = {
       ...note,
-      id: `wn${Date.now()}`,
+      id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -44,6 +44,11 @@ export const useWorkerActions = (
     });
     
     setState(prev => ({ ...prev, workerNotes: [newNote, ...prev.workerNotes] }));
+
+    void (async () => {
+      const { error } = await supabase.from('worker_notes').insert(newNote as any);
+      if (error) toast.error(error.message || 'Не вдалося зберегти нотатку працівника');
+    })();
   }, [setState, addNotification]);
 
   const updateWorkerNote = useCallback((id: string, data: Partial<WorkerNote>) => {
@@ -51,10 +56,21 @@ export const useWorkerActions = (
       ...prev,
       workerNotes: prev.workerNotes.map(n => n.id === id ? { ...n, ...data, updatedAt: new Date().toISOString() } : n)
     }));
+
+    void (async () => {
+      const patch = { ...data, updatedAt: new Date().toISOString() };
+      const { error } = await supabase.from('worker_notes').update(patch as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити нотатку працівника');
+    })();
   }, [setState]);
 
   const deleteWorkerNote = useCallback((id: string) => {
     setState(prev => ({ ...prev, workerNotes: prev.workerNotes.filter(n => n.id !== id) }));
+
+    void (async () => {
+      const { error } = await supabase.from('worker_notes').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити нотатку працівника');
+    })();
   }, [setState]);
 
   const addWorkerGeneratedDocument = useCallback(
@@ -207,7 +223,7 @@ export const useWorkerActions = (
   const addDocument = useCallback((doc: Omit<WorkerDocument, 'id' | 'status' | 'uploadDate'>) => {
     const newDoc: WorkerDocument = {
       ...doc,
-      id: `d${Date.now()}`,
+      id: crypto.randomUUID(),
       status: 'UPLOADED',
       uploadDate: new Date().toISOString()
     };
@@ -215,6 +231,18 @@ export const useWorkerActions = (
     addAuditLog('UPLOAD', 'Документи', `Завантажено документ: ${doc.type}`);
     
     setState(prev => ({ ...prev, documents: [newDoc, ...prev.documents] }));
+
+    void (async () => {
+      const { error } = await supabase.from('worker_documents').insert({
+        ...newDoc,
+        reviewedAt: null,
+        reviewedBy: null,
+      } as any);
+      if (error) {
+        setState(prev => ({ ...prev, documents: prev.documents.filter(d => d.id !== newDoc.id) }));
+        toast.error(error.message || 'Не вдалося зберегти документ');
+      }
+    })();
 
     setTimeout(() => {
        const extracted = { number: `DOC${Date.now()}`, expiry: '2030-01-01' };
@@ -226,6 +254,14 @@ export const useWorkerActions = (
            extractedFieldsJson: JSON.stringify(extracted) 
          } : d)
        }));
+
+       void (async () => {
+         const { error } = await supabase
+           .from('worker_documents')
+           .update({ status: 'OCR_DONE', extractedFieldsJson: JSON.stringify(extracted) } as any)
+           .eq('id', newDoc.id);
+         if (error) console.warn('[supabase] worker_documents update:', error.message);
+       })();
        
        const current = stateRef.current;
        const worker = current.users.find(u => u.id === doc.workerId);
@@ -289,6 +325,17 @@ export const useWorkerActions = (
       ...prev,
       documents: prev.documents.map(d => d.id === id ? { ...d, ...data, reviewedAt: new Date().toISOString(), reviewedBy: currentUser?.id } : d)
     }));
+
+    void (async () => {
+      const patch: Record<string, unknown> = {};
+      (['type','status','expiryDate','number','imageUrl','extractedFieldsJson','reviewedAt','reviewedBy'] as const).forEach((k) => {
+        if ((data as any)[k] !== undefined) patch[k] = (data as any)[k];
+      });
+      patch.reviewedAt = new Date().toISOString();
+      patch.reviewedBy = currentUser?.id ?? null;
+      const { error } = await supabase.from('worker_documents').update(patch as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити документ');
+    })();
   }, [setState, stateRef, addAuditLog, addNotification, currentUser]);
 
   const deleteDocument = useCallback((id: string) => {
@@ -298,6 +345,11 @@ export const useWorkerActions = (
     const worker = current.users.find(u => u.id === doc.workerId);
     addAuditLog('DELETE', 'Документи', `Видалено документ: ${doc.type}\nПрацівник: ${worker?.name || doc.workerId}`);
     setState(prev => ({ ...prev, documents: prev.documents.filter(d => d.id !== id) }));
+
+    void (async () => {
+      const { error } = await supabase.from('worker_documents').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити документ');
+    })();
   }, [setState, stateRef, addAuditLog]);
 
   const approveVerification = useCallback((workerId: string) => {

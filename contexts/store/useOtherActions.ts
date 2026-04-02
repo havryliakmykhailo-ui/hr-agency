@@ -2,6 +2,8 @@ import React, { useCallback } from 'react';
 import { StoreState } from './types';
 import { BlacklistEntry, QnA, AILog, Broadcast, AppNotification, Note, SystemRequest } from '../../types';
 import { geminiOcr } from '../../utils/ocrClient';
+import { supabase } from '../../src/lib/supabase';
+import { toast } from 'sonner';
 
 export const useOtherActions = (
   setState: React.Dispatch<React.SetStateAction<StoreState>>,
@@ -50,11 +52,19 @@ export const useOtherActions = (
   }, []);
 
   const addBlacklist = useCallback((entry: Omit<BlacklistEntry, 'id' | 'createdAt'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     addAuditLog('CREATE', 'Чорний список', `Додано запис\n${entry.name}`);
-    setState(prev => ({
-      ...prev,
-      blacklist: [{ ...entry, id: `bl${Date.now()}`, createdAt: new Date().toISOString() }, ...prev.blacklist]
-    }));
+    const row: BlacklistEntry = { ...entry, id, createdAt } as any;
+    setState(prev => ({ ...prev, blacklist: [row, ...prev.blacklist] }));
+
+    void (async () => {
+      const { error } = await supabase.from('blacklist').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, blacklist: prev.blacklist.filter(b => b.id !== id) }));
+        toast.error(error.message || 'Не вдалося додати запис у чорний список');
+      }
+    })();
   }, [setState, addAuditLog]);
 
   const removeBlacklist = useCallback((id: string) => {
@@ -63,14 +73,26 @@ export const useOtherActions = (
       ...prev,
       blacklist: prev.blacklist.filter(b => b.id !== id)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('blacklist').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити запис з чорного списку');
+    })();
   }, [setState, addAuditLog]);
 
   const addQnA = useCallback((qna: Omit<QnA, 'id'>) => {
+    const id = crypto.randomUUID();
     addAuditLog('CREATE', 'База знань', `Додано питання\n${qna.title}`);
-    setState(prev => ({
-      ...prev,
-      qna: [{ ...qna, id: `q${Date.now()}` }, ...prev.qna]
-    }));
+    const row: QnA = { ...qna, id } as any;
+    setState(prev => ({ ...prev, qna: [row, ...prev.qna] }));
+
+    void (async () => {
+      const { error } = await supabase.from('qna').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, qna: prev.qna.filter(q => q.id !== id) }));
+        toast.error(error.message || 'Не вдалося додати питання');
+      }
+    })();
   }, [setState, addAuditLog]);
 
   const updateQnA = useCallback((id: string, data: Partial<QnA>) => {
@@ -79,6 +101,11 @@ export const useOtherActions = (
       ...prev,
       qna: prev.qna.map(q => q.id === id ? { ...q, ...data } : q)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('qna').update(data as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити питання');
+    })();
   }, [setState, addAuditLog]);
 
   const deleteQnA = useCallback((id: string) => {
@@ -87,13 +114,26 @@ export const useOtherActions = (
       ...prev,
       qna: prev.qna.filter(q => q.id !== id)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('qna').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити питання');
+    })();
   }, [setState, addAuditLog]);
 
   const addAILog = useCallback((log: Omit<AILog, 'id' | 'timestamp'>) => {
+    const id = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    const row: AILog = { ...log, id, timestamp } as any;
     setState(prev => ({
       ...prev,
-      aiLogs: [{ ...log, id: `ai${Date.now()}`, timestamp: new Date().toISOString() }, ...prev.aiLogs]
+      aiLogs: [row, ...prev.aiLogs]
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('ai_logs').insert(row as any);
+      if (error) console.warn('[supabase] insert ai_logs failed:', error.message);
+    })();
   }, [setState]);
 
   const updateAILogFeedback = useCallback((id: string, feedback: 'POSITIVE' | 'NEGATIVE') => {
@@ -101,13 +141,21 @@ export const useOtherActions = (
       ...prev,
       aiLogs: prev.aiLogs.map(l => l.id === id ? { ...l, feedback } : l)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('ai_logs').update({ feedback } as any).eq('id', id);
+      if (error) console.warn('[supabase] update ai_logs failed:', error.message);
+    })();
   }, [setState]);
 
   const addBroadcast = useCallback((broadcast: Omit<Broadcast, 'id' | 'createdAt'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     addAuditLog('CREATE', 'Розсилки', `Створено розсилку\n${broadcast.subject || 'Без теми'}`);
+    const row: Broadcast = { ...broadcast, id, createdAt } as any;
     setState(prev => ({
       ...prev,
-      broadcasts: [{ ...broadcast, id: `br${Date.now()}`, createdAt: new Date().toISOString() }, ...prev.broadcasts]
+      broadcasts: [row, ...prev.broadcasts]
     }));
     
     // In real app, this would trigger notifications for target audience
@@ -118,13 +166,29 @@ export const useOtherActions = (
       type: 'INFO',
       linkTo: 'DASHBOARD'
     });
+
+    void (async () => {
+      const { error } = await supabase.from('broadcasts').insert(row as any);
+      if (error) toast.error(error.message || 'Не вдалося зберегти розсилку');
+    })();
   }, [setState, addAuditLog, addNotification]);
 
   const addNote = useCallback((note: Omit<Note, 'id' | 'createdAt' | 'isArchived' | 'isDone' | 'isPinned'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const row: Note = { ...note, id, createdAt, isArchived: false, isDone: false, isPinned: false } as any;
     setState(prev => ({
       ...prev,
-      notes: [{ ...note, id: `n${Date.now()}`, createdAt: new Date().toISOString(), isArchived: false, isDone: false, isPinned: false }, ...prev.notes]
+      notes: [row, ...prev.notes]
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('notes').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, notes: prev.notes.filter(n => n.id !== id) }));
+        toast.error(error.message || 'Не вдалося зберегти нотатку');
+      }
+    })();
   }, [setState]);
 
   const updateNote = useCallback((id: string, data: Partial<Note>) => {
@@ -132,6 +196,11 @@ export const useOtherActions = (
       ...prev,
       notes: prev.notes.map(n => n.id === id ? { ...n, ...data } : n)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('notes').update(data as any).eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося оновити нотатку');
+    })();
   }, [setState]);
 
   const deleteNote = useCallback((id: string) => {
@@ -139,13 +208,29 @@ export const useOtherActions = (
       ...prev,
       notes: prev.notes.filter(n => n.id !== id)
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('notes').delete().eq('id', id);
+      if (error) toast.error(error.message || 'Не вдалося видалити нотатку');
+    })();
   }, [setState]);
 
   const addRequest = useCallback((req: Omit<SystemRequest, 'id' | 'createdAt' | 'status'>) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const row: SystemRequest = { ...req, id, createdAt, status: 'PENDING' } as any;
     setState(prev => ({
       ...prev,
-      requests: [{ ...req, id: `r${Date.now()}`, createdAt: new Date().toISOString(), status: 'PENDING' }, ...prev.requests]
+      requests: [row, ...prev.requests]
     }));
+
+    void (async () => {
+      const { error } = await supabase.from('system_requests').insert(row as any);
+      if (error) {
+        setState(prev => ({ ...prev, requests: prev.requests.filter(r => r.id !== id) }));
+        toast.error(error.message || 'Не вдалося створити запит');
+      }
+    })();
   }, [setState]);
 
   return {

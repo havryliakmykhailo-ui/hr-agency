@@ -1,5 +1,24 @@
 import { supabase } from '../../src/lib/supabase';
-import type { Advance, PayrollCoefficient, PayrollTemplate, WorkerGeneratedDocument, WorkerRequest } from '../../types';
+import type {
+  Advance,
+  AILog,
+  AuditLog,
+  BlacklistEntry,
+  Broadcast,
+  Note,
+  PayrollCoefficient,
+  PayrollTemplate,
+  Shift,
+  ShiftSchedule,
+  SystemRequest,
+  Task,
+  WorkerDocument,
+  WorkerGeneratedDocument,
+  WorkerRequest,
+  WorkerShiftAccess,
+  QnA,
+  AppNotification,
+} from '../../types';
 import { mapPayrollCoefficientRow, mapPayrollTemplateRow } from '../../utils/payrollMetaDb';
 import { mapWorkerGeneratedDocumentRow } from '../../utils/workerGeneratedDocumentDb';
 
@@ -75,6 +94,76 @@ export const fetchAdvances = async (): Promise<Advance[]> => {
 export const fetchWorkerRequests = async (): Promise<WorkerRequest[]> => {
   const res = await safeSelect<any>('worker_requests');
   return (res.data || []) as WorkerRequest[];
+};
+
+export const fetchWorkerNotes = async (): Promise<any[]> => {
+  const res = await safeSelect<any>('worker_notes');
+  return (res.data || []) as any[];
+};
+
+export const fetchWorkerDocuments = async (): Promise<WorkerDocument[]> => {
+  const res = await safeSelect<any>('worker_documents');
+  return (res.data || []) as WorkerDocument[];
+};
+
+export const fetchTasks = async (): Promise<Task[]> => {
+  const res = await safeSelect<any>('tasks');
+  return (res.data || []) as Task[];
+};
+
+export const fetchNotes = async (): Promise<Note[]> => {
+  const res = await safeSelect<any>('notes');
+  return (res.data || []) as Note[];
+};
+
+export const fetchBroadcasts = async (): Promise<Broadcast[]> => {
+  const res = await safeSelect<any>('broadcasts');
+  return (res.data || []) as Broadcast[];
+};
+
+export const fetchSystemRequests = async (): Promise<SystemRequest[]> => {
+  const res = await safeSelect<any>('system_requests');
+  return (res.data || []) as SystemRequest[];
+};
+
+export const fetchBlacklist = async (): Promise<BlacklistEntry[]> => {
+  const res = await safeSelect<any>('blacklist');
+  return (res.data || []) as BlacklistEntry[];
+};
+
+export const fetchQnA = async (): Promise<QnA[]> => {
+  const res = await safeSelect<any>('qna');
+  return (res.data || []) as QnA[];
+};
+
+export const fetchAiLogs = async (): Promise<AILog[]> => {
+  const res = await safeSelect<any>('ai_logs');
+  return (res.data || []) as AILog[];
+};
+
+export const fetchAuditLogs = async (): Promise<AuditLog[]> => {
+  const res = await safeSelect<any>('audit_logs');
+  return (res.data || []) as AuditLog[];
+};
+
+export const fetchAppNotifications = async (): Promise<AppNotification[]> => {
+  const res = await safeSelect<any>('app_notifications');
+  return (res.data || []) as AppNotification[];
+};
+
+export const fetchShiftSchedules = async (): Promise<ShiftSchedule[]> => {
+  const res = await safeSelect<any>('shift_schedules');
+  return (res.data || []) as ShiftSchedule[];
+};
+
+export const fetchWorkerShiftAccesses = async (): Promise<WorkerShiftAccess[]> => {
+  const res = await safeSelect<any>('worker_shift_access');
+  return (res.data || []) as WorkerShiftAccess[];
+};
+
+export const fetchShifts = async (): Promise<Shift[]> => {
+  const res = await safeSelect<any>('shifts');
+  return (res.data || []) as Shift[];
 };
 
 export const fetchPayrollCoefficients = async (): Promise<PayrollCoefficient[]> => {
