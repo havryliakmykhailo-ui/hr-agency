@@ -3,6 +3,7 @@ import 'jspdf-autotable';
 import QRCode from 'qrcode';
 import { Payroll, User, PayrollCoefficient } from '../types';
 import { calculatePayroll } from './payrollUtils';
+import { applyPdfUtf8Fonts, PDF_UTF8_FONT_FAMILY, pdfUtf8HeadStyles, pdfUtf8TableStyles } from './jspdfUtf8Font';
 
 export const generatePayrollPDF = async (
   payroll: Payroll, 
@@ -10,6 +11,7 @@ export const generatePayrollPDF = async (
   coefficients: PayrollCoefficient[]
 ) => {
   const doc = new jsPDF() as any;
+  await applyPdfUtf8Fonts(doc);
   const calc = calculatePayroll(payroll, coefficients, worker);
   const month = payroll.month;
   const workerName = worker?.name || 'Worker';
@@ -34,7 +36,8 @@ export const generatePayrollPDF = async (
       ['Ставка (CZK/год)', payroll.hourlyRate || 0],
     ],
     theme: 'striped',
-    headStyles: { fillColor: [41, 128, 185] },
+    styles: { ...pdfUtf8TableStyles },
+    headStyles: { ...pdfUtf8HeadStyles, fillColor: [41, 128, 185] },
   });
 
   // Earnings
@@ -51,7 +54,8 @@ export const generatePayrollPDF = async (
       ['ГРУБО (Gross)', '-', calc.grossPay || 0],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [39, 174, 96] },
+    styles: { ...pdfUtf8TableStyles },
+    headStyles: { ...pdfUtf8HeadStyles, fillColor: [39, 174, 96] },
   });
 
   // Deductions
@@ -67,13 +71,15 @@ export const generatePayrollPDF = async (
       ['Штрафи / Інше', (payroll.penalty || 0) + (payroll.otherDeductions || 0)],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [192, 57, 43] },
+    styles: { ...pdfUtf8TableStyles },
+    headStyles: { ...pdfUtf8HeadStyles, fillColor: [192, 57, 43] },
   });
 
   // Summary
   const finalY = doc.lastAutoTable.finalY + 15;
   doc.setFontSize(16);
   doc.setTextColor(0);
+  doc.setFont(PDF_UTF8_FONT_FAMILY, 'normal');
   doc.text(`ДО ВИПЛАТИ (Net): ${calc.netPay} CZK`, 20, finalY);
   
   // QR Code for payment
@@ -82,6 +88,7 @@ export const generatePayrollPDF = async (
     const qrDataUrl = await QRCode.toDataURL(spaydString);
     doc.addImage(qrDataUrl, 'PNG', 150, finalY - 10, 40, 40);
     doc.setFontSize(8);
+    doc.setFont(PDF_UTF8_FONT_FAMILY, 'normal');
     doc.text('QR-код для оплати', 170, finalY + 35, { align: 'center' });
   }
 

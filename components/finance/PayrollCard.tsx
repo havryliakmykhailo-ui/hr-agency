@@ -4,6 +4,7 @@ import { useStore } from '../../contexts/StoreContext';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
+import { applyPdfUtf8Fonts, PDF_UTF8_FONT_FAMILY, pdfUtf8HeadStyles, pdfUtf8TableStyles } from '../../utils/jspdfUtf8Font';
 import { IconEye, IconDocument } from '../Icons';
 import { WorkerQuickActions } from '../WorkerQuickActions';
 
@@ -240,6 +241,7 @@ export const PayrollCard: React.FC<{
 
   const generatePDF = async () => {
     const doc = new jsPDF();
+    await applyPdfUtf8Fonts(doc);
     const c = calculatePayroll(edited);
     const isAgency = worker?.paymentModel === 'AGENCY';
     
@@ -262,14 +264,15 @@ export const PayrollCard: React.FC<{
         ['Základní sazba', `${edited.hourlyRate || 0} CZK/h`],
         ['Průměrný výdělek', `${edited.prumerVydalek || edited.hourlyRate || 0} CZK/h`],
         ['Noční hodiny', `${edited.nightHours || 0} h`],
-        ['Робота у вихідні', `${edited.weekendHours || 0} h`],
+        ['Víkendové hodiny', `${edited.weekendHours || 0} h`],
         ['Sváteční hodiny', `${edited.holidayHours || 0} h`],
         ['Přesčas hodiny', `${edited.overtimeHours || 0} h`],
         ['Dovolená hodiny', `${edited.vacationHours || 0} h`],
         ['Nemocenské / absence', `${edited.sickLeaveHours || 0} h`]
       ],
       theme: 'grid',
-      headStyles: { fillColor: [71, 85, 105] }
+      styles: { ...pdfUtf8TableStyles },
+      headStyles: { ...pdfUtf8HeadStyles, fillColor: [71, 85, 105] }
     });
     
     autoTable(doc, {
@@ -282,7 +285,7 @@ export const PayrollCard: React.FC<{
       ] : [
         ['Základní mzda', c.baseGross.toFixed(2)],
         ...(c.nightPay > 0 ? [['Noční příplatek', c.nightPay.toFixed(2)]] : []),
-        ...(c.weekendPay > 0 ? [['Робота у вихідні', c.weekendPay.toFixed(2)]] : []),
+        ...(c.weekendPay > 0 ? [['Víkendový příplatek', c.weekendPay.toFixed(2)]] : []),
         ...(c.overtimePay > 0 ? [['Přesčas příplatek', c.overtimePay.toFixed(2)]] : []),
         ...(c.holidayPay > 0 ? [['Svátek', c.holidayPay.toFixed(2)]] : []),
         ...(c.vacationPay > 0 ? [['Dovolená', c.vacationPay.toFixed(2)]] : []),
@@ -293,7 +296,8 @@ export const PayrollCard: React.FC<{
         ...(edited.housingCompensation ? [['Kompenzace bydlení', edited.housingCompensation.toFixed(2)]] : [])
       ],
       theme: 'grid',
-      headStyles: { fillColor: [16, 185, 129] }
+      styles: { ...pdfUtf8TableStyles },
+      headStyles: { ...pdfUtf8HeadStyles, fillColor: [16, 185, 129] }
     });
     
     autoTable(doc, {
@@ -313,7 +317,8 @@ export const PayrollCard: React.FC<{
         ...(edited.otherDeductions ? [['Jiné srážky', `-${edited.otherDeductions.toFixed(2)}`]] : [])
       ],
       theme: 'grid',
-      headStyles: { fillColor: [245, 158, 11] }
+      styles: { ...pdfUtf8TableStyles },
+      headStyles: { ...pdfUtf8HeadStyles, fillColor: [245, 158, 11] }
     });
     
     autoTable(doc, {
@@ -327,8 +332,8 @@ export const PayrollCard: React.FC<{
         ['Do výplaty', c.doVyplaty.toFixed(2)]
       ],
       theme: 'grid',
-      headStyles: { fillColor: [15, 23, 42] },
-      styles: { fontStyle: 'bold' }
+      styles: { ...pdfUtf8TableStyles, fontStyle: 'bold' },
+      headStyles: { ...pdfUtf8HeadStyles, fillColor: [15, 23, 42] }
     });
     
     if (!isAgency) {
@@ -341,7 +346,8 @@ export const PayrollCard: React.FC<{
           ['Celkové náklady', c.totalEmployerCost.toFixed(2)]
         ],
         theme: 'grid',
-        headStyles: { fillColor: [100, 116, 139] }
+        styles: { ...pdfUtf8TableStyles },
+        headStyles: { ...pdfUtf8HeadStyles, fillColor: [100, 116, 139] }
       });
     }
     
@@ -360,6 +366,7 @@ export const PayrollCard: React.FC<{
         }
         doc.addImage(url, 'PNG', 14, currentY, 40, 40);
         doc.setFontSize(10);
+        doc.setFont(PDF_UTF8_FONT_FAMILY, 'normal');
         doc.text('QR Platba', 14, currentY + 45);
       } catch (err) {
         console.error("QR generation failed for PDF", err);
