@@ -298,9 +298,13 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // FAST PATH for tables (XLSX/CSV): deterministic parse in browser, NO serverless AI.
         // This avoids FUNCTION_INVOCATION_TIMEOUT for simple table imports.
         if (!structured && (ext === 'xlsx' || ext === 'xls' || ext === 'csv') && (parsedFile.tables?.length || 0) > 0) {
-          const csv = String(parsedFile.tables[0]?.csv || '');
-          const employees = parseTimesheetTableToEmployees({ csv, factoryPrompt });
-          if (employees.length > 0) structured = { employees };
+          let best: any[] = [];
+          for (const t of (parsedFile.tables || [])) {
+            const csv = String(t?.csv || '');
+            const employees = parseTimesheetTableToEmployees({ csv, factoryPrompt });
+            if (employees.length > best.length) best = employees;
+          }
+          if (best.length > 0) structured = { employees: best };
         }
 
         const parsedTextSnippet =

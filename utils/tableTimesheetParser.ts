@@ -44,6 +44,18 @@ function parseNum(v: string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function sumNums(...vals: Array<string | null>): number | null {
+  let sum = 0;
+  let any = false;
+  for (const v of vals) {
+    const n = parseNum(v ?? null);
+    if (n == null) continue;
+    sum += n;
+    any = true;
+  }
+  return any ? sum : null;
+}
+
 function pickCol(headers: string[], patterns: RegExp[]): number {
   const h = headers.map((x) => norm(x));
   for (const re of patterns) {
@@ -161,8 +173,15 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
   const colSat = pickCol(header, [/\bso\b|sobota|субот/i]);
   const colSun = pickCol(header, [/\bne\b|nedele|ned[eě]le|неділ/i]);
   const colHoliday = pickCol(header, [/svat|sv[aá]tky|holiday|свят/i]);
+  const colHolidayPay = pickCol(header, [/nahrada\s*za\s*svatek|náhrada\s*za\s*sv[aá]tek/i]);
+  const colHoliday28Oct = pickCol(header, [/28\.?\s*10|28\/10|50%\s*priplatek|50%\s*příplatek/i]);
+  const colHoliday150 = pickCol(header, [/150%.*svatek|150%.*sv[aá]tek|sv[aá]tek.*po.*pa/i]);
+  const colHoliday110 = pickCol(header, [/110%.*svatek|110%.*sv[aá]tek|sv[aá]tek.*so.*ne/i]);
   const colOvertimeWeekend = pickCol(header, [/prescas.*(so\+ne|vikend)|přesčas.*(so\+ne|v[ií]kend)|overtime.*weekend|понадчас.*вих/i]);
   const colOvertime = pickCol(header, [/prescas|přesčas|overtime|понадчас|надгод/i]);
+  // Cromadora: overtime premiums are columns literally named "0.25" and "0.4" (money amounts)
+  const colOvt025 = pickCol(header, [/^0\.25$/i, /\b0\.25\b/i]);
+  const colOvt04 = pickCol(header, [/^0\.4$/i, /\b0\.4\b/i]);
   const colSafetyBreak = pickCol(header, [/bezp|bezpecn|bezpe[cč]n|безпечн/i]);
   const colRestBreak = pickCol(header, [/prestavk|přest[aá]vk|break|перерв/i]);
   const colVacation = pickCol(header, [/dovolen|vacation|доволен|відпуст/i]);
@@ -176,6 +195,15 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
   const colNepetrzity = pickCol(header, [/nepetrz|nepřetrž|nepretrz|безперерв/i]);
   const colHousing = pickCol(header, [/ubyt|housing|житл/i]);
   const colOtherBonuses = pickCol(header, [/odmen|odm[eě]n|other.*bonus|ostatn|інші\s*надбав|інші\s*бонус/i]);
+  // Cromadora: a lot of additions are separate columns (money). We aggregate them into otherBonuses.
+  const colKolotoc = pickCol(header, [/kolotoc|koloto[cč]ovn/i]);
+  const colZaskol = pickCol(header, [/za[šs]kol|zaskol/i]);
+  const colAktivity = pickCol(header, [/aktivit/i]);
+  const colDopravne = pickCol(header, [/doprav/i]);
+  const colMesicni = pickCol(header, [/m[eě]s[ií][cč]n[ií]\s*bonus|mesicni\s*bonus/i]);
+  const colNaborovy = pickCol(header, [/n[aá]borov/i]);
+  const colRocni = pickCol(header, [/ro[cč]n[ií]\s*bonus|rocni\s*bonus/i]);
+  const colFondVed = pickCol(header, [/fond\s*vedouc/i]);
 
   const out: ParsedEmployee[] = [];
   for (const r of rows.slice(dataStartIdx)) {
@@ -187,6 +215,27 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
     const sat = pickCell(r, colSat);
     const sun = pickCell(r, colSun);
     const weekendTotal = pickCell(r, colWeekendTotal);
+    const ovtHoursProxy = pickCell(r, colOvertime);
+    const ovtWeekendProxy = pickCell(r, colOvertimeWeekend);
+    const holidayHoursProxy = pickCell(r, colHoliday);
+
+    const moneyOvertime025 = pickCell(r, colOvt025);
+    const moneyOvertime04 = pickCell(r, colOvt04);
+    const moneyHoliday =
+      sumNums(pickCell(r, colHolidayPay), pickCell(r, colHoliday28Oct), pickCell(r, colHoliday150), pickCell(r, colHoliday110));
+    const moneyBonusesAgg = sumNums(
+      pickCell(r, colKolotoc),
+      pickCell(r, colZaskol),
+      pickCell(r, colAktivity),
+      pickCell(r, colDopravne),
+      pickCell(r, colMesicni),
+      pickCell(r, colNaborovy),
+      pickCell(r, colRocni),
+      pickCell(r, colFondVed),
+      moneyOvertime025,
+      moneyOvertime04,
+      moneyHoliday != null ? String(moneyHoliday) : null
+    );
 
     out.push({
       fullName: fullName || personalNumber || '—',
@@ -198,9 +247,10 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
       weekendHoursTotal: weekendTotal || null,
       saturdayHours: sat,
       sundayHours: sun,
-      holidayHours: pickCell(r, colHoliday),
-      overtimeHours: pickCell(r, colOvertime),
-      overtimeWeekendHours: pickCell(r, colOvertimeWeekend),
+      // If Cromadora stores holiday/overtime as money columns, do NOT force them into hour fields.
+      holidayHours: holidayHoursProxy,
+      overtimeHours: ovtHoursProxy,
+      overtimeWeekendHours: ovtWeekendProxy,
       safetyBreakHours: pickCell(r, colSafetyBreak),
       restBreakHours: pickCell(r, colRestBreak),
       vacationHours: pickCell(r, colVacation),
@@ -213,7 +263,10 @@ export function parseTimesheetTableToEmployees(args: { csv: string; factoryPromp
       bonus: colBonus >= 0 ? parseNum(r[colBonus]) : null,
       nepetrzityProvozBonusCzk: colNepetrzity >= 0 ? parseNum(r[colNepetrzity]) : null,
       housingCompensation: colHousing >= 0 ? parseNum(r[colHousing]) : null,
-      otherBonuses: colOtherBonuses >= 0 ? parseNum(r[colOtherBonuses]) : null,
+      otherBonuses: sumNums(
+        colOtherBonuses >= 0 ? pickCell(r, colOtherBonuses) : null,
+        moneyBonusesAgg != null ? String(moneyBonusesAgg) : null
+      ),
       missingFields: [],
     });
   }
