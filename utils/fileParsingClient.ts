@@ -78,6 +78,44 @@ async function parsePdfToText(file: File): Promise<{ text: string; pageCount: nu
   return { text: safeString(normalizeText(parts.join('\n\n')), MAX_TEXT_CHARS), pageCount };
 }
 
+export async function pdfToPageJpegs(args: {
+  file: File;
+  maxPages?: number;
+  scale?: number;
+  jpegQuality?: number;
+}): Promise<{ pages: File[]; pageCount: number }> {
+  const { file, maxPages = 30, scale = 1.4, jpegQuality = 0.82 } = args;
+  ensurePdfWorker();
+  const buf = await readFileAsArrayBuffer(file);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const loadingTask = (pdfjs as any).getDocument({ data: buf });
+  const doc = await loadingTask.promise;
+  const pageCount = Number(doc?.numPages || 0);
+  const take = Math.min(pageCount, maxPages);
+  const pages: File[] = [];
+
+  for (let p = 1; p <= take; p++) {
+    const page = await doc.getPage(p);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvasContext: ctx as any, viewport }).promise;
+    const blob: Blob = await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Failed to encode JPEG'))),
+        'image/jpeg',
+        jpegQuality
+      );
+    });
+    pages.push(new File([blob], `${file.name.replace(/\.pdf$/i, '')}_p${p}.jpg`, { type: 'image/jpeg' }));
+  }
+
+  return { pages, pageCount };
+}
+
 async function parseXlsxToTables(file: File): Promise<{ text: string; tables: { name: string; csv: string }[] }> {
   const buf = await readFileAsArrayBuffer(file);
   const wb = XLSX.read(buf, { type: 'array' });

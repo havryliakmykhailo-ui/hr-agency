@@ -7,7 +7,7 @@ import { ConfirmationModal } from '../../components/ConfirmationModal';
 import { WorkerDocumentsModal } from '../../components/WorkerDocumentsModal';
 import { hoursFieldToFloat } from '../../utils/payrollUtils';
 import { geminiOcr, geminiStructure } from '../../utils/ocrClient';
-import { parseFileClient } from '../../utils/fileParsingClient';
+import { parseFileClient, pdfToPageJpegs } from '../../utils/fileParsingClient';
 import { parseBremboTimesheetText, resolveVacationHoursString, sliceWorkerTimesheetChunk } from '../../utils/bremboTimesheetParser';
 import { assignParsedRecordsToWorkers } from '../../utils/nameMatching';
 import {
@@ -288,14 +288,6 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         let transcriptSnippet = '';
 
         if (!structured) {
-          // Scanned PDFs with many pages frequently time out on Vercel serverless during OCR.
-          // Show a clear instruction instead of opaque "Failed to fetch".
-          if (usedOcr && pageCount > 8) {
-            throw new Error(
-              `Цей PDF схожий на скан і має ${pageCount} сторінок. OCR на проді може не встигнути (таймаут).\n\n` +
-              `Рішення: розбийте файл на частини по 5–8 сторінок і імпортуйте по черзі (або експортуйте PDF з текстом).`
-            );
-          }
           structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
             ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
                 mode: 'timesheet',
@@ -305,13 +297,41 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
                 tables: parsedFile.tables,
               })
             : await (async () => {
+                // Automatic multi-page OCR for scanned PDFs to avoid Vercel timeouts.
+                if (pageCount > 8) {
+                  const { pages, pageCount: total } = await pdfToPageJpegs({ file: uploadFile, maxPages: 40 });
+                  const aggEmployees: any[] = [];
+                  const missingGlobal: string[] = [];
+                  let dbg = '';
+                  for (let i = 0; i < pages.length; i++) {
+                    const pageFile = pages[i];
+                    // give UI a chance to update spinner text
+                    await new Promise((r) => setTimeout(r, 50));
+                    const ocr = await geminiOcr<any>({
+                      mode: 'timesheet',
+                      file: pageFile,
+                      runId: `${runId}_p${i + 1}of${pages.length}`,
+                      prompt,
+                      includeTranscript: i === 0, // only keep first snippet to reduce noise
+                    });
+                    if (i === 0) dbg = String(ocr?.transcriptSnippet || '');
+                    const res = ocr?.result || ocr;
+                    const emps = Array.isArray(res?.employees) ? res.employees : [];
+                    for (const e of emps) aggEmployees.push(e);
+                    const mg = Array.isArray(res?.missingGlobal) ? res.missingGlobal : [];
+                    for (const x of mg) missingGlobal.push(String(x));
+                  }
+                  transcriptSnippet = dbg;
+                  return { employees: aggEmployees, missingGlobal: Array.from(new Set(missingGlobal)) };
+                }
+
                 const ocr = await geminiOcr<any>({
-                mode: 'timesheet',
-                file: uploadFile,
-                runId,
-                prompt,
-                includeTranscript: true,
-              });
+                  mode: 'timesheet',
+                  file: uploadFile,
+                  runId,
+                  prompt,
+                  includeTranscript: true,
+                });
                 transcriptSnippet = String(ocr?.transcriptSnippet || '');
                 return ocr?.result as { employees?: any[]; missingGlobal?: string[] };
               })();
