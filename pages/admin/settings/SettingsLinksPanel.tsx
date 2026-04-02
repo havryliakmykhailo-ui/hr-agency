@@ -124,13 +124,55 @@ export function SettingsLinksPanel(props: SettingsLinksPanelProps) {
                   maxUses: quickInviteRole === 'COORDINATOR' ? 1 : 100,
                   isGlobal: false
                 }).then((ok) => {
-                  if (ok) toast.success('Посилання згенеровано');
+                  if (ok) toast.success('Посилання згенеровано (див. список нижче)');
                 });
               }}
               className="bg-surface-900 dark:bg-brand-600 text-white py-3.5 px-6 sm:px-8 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-surface-800 dark:hover:bg-brand-500 transition-all shadow-lg active:scale-95 w-full sm:w-auto"
             >
               Згенерувати посилання
             </button>
+          </div>
+
+          <div className="mt-6">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-black uppercase tracking-widest text-surface-900 dark:text-white">
+                Мої посилання для працівників
+              </h3>
+              <span className="text-[10px] font-black uppercase tracking-widest text-surface-500">
+                {myWorkerLinks.length}
+              </span>
+            </div>
+
+            {myWorkerLinks.length === 0 ? (
+              <div className="mt-3 text-xs font-bold text-surface-500 bg-white/60 dark:bg-surface-900/40 border border-surface-200 dark:border-surface-800 rounded-2xl p-4">
+                Поки що немає згенерованих посилань. Після генерації посилання з’явиться тут одразу.
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-3">
+                {myWorkerLinks.slice(0, 6).map(link => (
+                  <div key={link.id} className="bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-2xl p-4 shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-surface-500 mb-1">
+                          Статус: <span className="text-surface-900 dark:text-white">{link.status}</span> • Використано:{' '}
+                          <span className="text-surface-900 dark:text-white">{link.currentUses ?? 0}</span>
+                        </div>
+                        <code className="block text-brand-700 dark:text-brand-400 font-bold text-xs break-all select-all">
+                          {window.location.origin}{window.location.pathname}?register={link.token}
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(link.token)}
+                        className="bg-white dark:bg-surface-800 hover:bg-brand-50 dark:hover:bg-brand-500/10 text-brand-700 dark:text-brand-400 border border-surface-200 dark:border-surface-700 hover:border-brand-300 dark:hover:border-brand-500 px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all shadow-sm shrink-0 w-full sm:w-auto"
+                      >
+                        Копіювати
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

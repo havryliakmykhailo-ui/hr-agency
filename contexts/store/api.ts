@@ -103,7 +103,21 @@ export const fetchWorkerNotes = async (): Promise<any[]> => {
 
 export const fetchWorkerDocuments = async (): Promise<WorkerDocument[]> => {
   const res = await safeSelect<any>('worker_documents');
-  return (res.data || []) as WorkerDocument[];
+  const rows = (res.data || []) as any[];
+  const bucket = 'worker-documents';
+
+  const mapped = await Promise.all(
+    rows.map(async (d) => {
+      const imageUrl = typeof d?.imageUrl === 'string' ? d.imageUrl : '';
+      if (!imageUrl.startsWith(`storage://${bucket}/`)) return d;
+      const path = imageUrl.replace(`storage://${bucket}/`, '');
+      const signed = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60 * 24);
+      if (signed.error || !signed.data?.signedUrl) return d;
+      return { ...d, imageUrl: signed.data.signedUrl };
+    })
+  );
+
+  return mapped as WorkerDocument[];
 };
 
 export const fetchTasks = async (): Promise<Task[]> => {

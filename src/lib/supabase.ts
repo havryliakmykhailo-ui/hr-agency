@@ -38,6 +38,16 @@ function createSupabaseFallback(): SupabaseLike {
         return async () => ({ data: null, error: { message: 'Supabase not configured' } });
       }
 
+      if (prop === 'storage') {
+        return {
+          from: () => ({
+            upload: async () => ({ data: null, error: { message: 'Supabase not configured' } }),
+            createSignedUrl: async () => ({ data: null, error: { message: 'Supabase not configured' } }),
+            getPublicUrl: () => ({ data: { publicUrl: '' } }),
+          }),
+        };
+      }
+
       return undefined;
     },
   };

@@ -221,6 +221,8 @@ export const useWorkerActions = (
   }, [setState, stateRef, addAuditLog, addNotification]);
 
   const addDocument = useCallback((doc: Omit<WorkerDocument, 'id' | 'status' | 'uploadDate'>) => {
+    const imageFile = (doc as any)?.imageFile as File | undefined;
+    const contentType = imageFile?.type || undefined;
     const newDoc: WorkerDocument = {
       ...doc,
       id: crypto.randomUUID(),
@@ -233,8 +235,32 @@ export const useWorkerActions = (
     setState(prev => ({ ...prev, documents: [newDoc, ...prev.documents] }));
 
     void (async () => {
+      let imageUrl = (newDoc as any)?.imageUrl ?? null;
+      if (imageFile) {
+        const bucket = 'worker-documents';
+        const ext = (imageFile.name?.split('.').pop() || '').toLowerCase();
+        const safeExt = ext && ext.length <= 8 ? `.${ext}` : '';
+        const path = `${newDoc.workerId}/${newDoc.id}${safeExt}`;
+        const up = await supabase.storage.from(bucket).upload(path, imageFile, {
+          upsert: true,
+          contentType,
+        } as any);
+        if (up.error) {
+          setState(prev => ({ ...prev, documents: prev.documents.filter(d => d.id !== newDoc.id) }));
+          toast.error(up.error.message || 'Не вдалося завантажити файл документа');
+          return;
+        }
+        // Store storage pointer; will be resolved to signed URL on fetch.
+        imageUrl = `storage://${bucket}/${path}`;
+        setState(prev => ({
+          ...prev,
+          documents: prev.documents.map(d => (d.id === newDoc.id ? ({ ...d, imageUrl } as any) : d)),
+        }));
+      }
+
       const { error } = await supabase.from('worker_documents').insert({
         ...newDoc,
+        imageUrl,
         reviewedAt: null,
         reviewedBy: null,
       } as any);

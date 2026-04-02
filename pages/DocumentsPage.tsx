@@ -73,6 +73,7 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
   const { documents, users, factories, addDocument, updateDocument, deleteDocument } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState<'PHOTO' | 'DIGITAL'>('DIGITAL');
+  const [factoryFilterId, setFactoryFilterId] = useState<string>('ALL');
   
   // Image Viewer State
   const [viewingDoc, setViewingDoc] = useState<WorkerDocument | null>(null);
@@ -92,10 +93,16 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
         const myFactories = factories.filter(f => f.coordinatorId === user.id || f.coordinatorIds?.includes(user.id));
         const myFactoryIds = myFactories.map(f => f.id);
         const myWorkerIds = users.filter(u => u.role === 'WORKER' && myFactoryIds.includes(u.factoryId || '')).map(u => u.id);
-        return documents.filter(d => myWorkerIds.includes(d.workerId));
+        const scoped = documents.filter(d => myWorkerIds.includes(d.workerId));
+        if (factoryFilterId === 'ALL') return scoped;
+        const allowedWorkerIds = users.filter(u => u.role === 'WORKER' && u.factoryId === factoryFilterId).map(u => u.id);
+        return scoped.filter(d => allowedWorkerIds.includes(d.workerId));
     }
-    return documents;
-  }, [documents, user, factories, users]);
+    // OWNER: optional factory scope
+    if (factoryFilterId === 'ALL') return documents;
+    const workerIds = users.filter(u => u.role === 'WORKER' && u.factoryId === factoryFilterId).map(u => u.id);
+    return documents.filter(d => workerIds.includes(d.workerId));
+  }, [documents, user, factories, users, factoryFilterId]);
 
   const mappedDocs = baseDocs.map(d => ({
     ...d,
@@ -161,7 +168,6 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
     
     (async () => {
       try {
-        const fakeUrl = URL.createObjectURL(uploadFile);
         const runId = `doc_${user.id}_${Date.now()}`;
 
         const parsed = await geminiOcr<{
@@ -182,7 +188,7 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
         await addDocument({
           workerId: user.id,
           type: uploadType as any,
-          imageUrl: fakeUrl,
+          imageFile: uploadFile,
           number: parsed?.number || undefined,
           expiryDate: parsed?.expiryDate || undefined,
           extractedFieldsJson: JSON.stringify(parsed || {}),
@@ -198,11 +204,10 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
       } catch (err: any) {
         console.error('OCR upload failed:', err);
         // Fallback: keep upload but without extracted fields
-        const fakeUrl = URL.createObjectURL(uploadFile);
         await addDocument({
           workerId: user.id,
           type: uploadType as any,
-          imageUrl: fakeUrl,
+          imageFile: uploadFile,
         } as any);
         setShowUpload(false);
         setUploadFile(null);
@@ -279,16 +284,29 @@ const DocumentsPage: React.FC<{ user: User }> = ({ user }) => {
           )}
 
           {user.role !== 'WORKER' && (
-            <div className="flex items-center bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-2 w-full sm:w-64 shadow-sm focus-within:border-brand-500 transition-colors">
-              <span className="text-surface-400"><IconSearch /></span>
-              <input 
-                type="text" 
-                placeholder="Пошук за працівником..."
-                className="bg-transparent border-none outline-none text-sm font-bold ml-2 w-full text-surface-700 dark:text-surface-200 placeholder-surface-400"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-              />
-            </div>
+            <>
+              <div className="flex items-center bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-2 w-full sm:w-64 shadow-sm focus-within:border-brand-500 transition-colors">
+                <span className="text-surface-400"><IconSearch /></span>
+                <input 
+                  type="text" 
+                  placeholder="Пошук за працівником..."
+                  className="bg-transparent border-none outline-none text-sm font-bold ml-2 w-full text-surface-700 dark:text-surface-200 placeholder-surface-400"
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <select
+                value={factoryFilterId}
+                onChange={(e) => setFactoryFilterId(e.target.value)}
+                className="w-full sm:w-56 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-2 text-sm font-bold outline-none focus:border-brand-500 text-surface-900 dark:text-white"
+                title="Фільтр по заводу"
+              >
+                <option value="ALL">Всі заводи</option>
+                {factories.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </>
           )}
           {user.role === 'WORKER' && (
             <button onClick={() => setShowUpload(true)} className="bg-brand-600 hover:bg-brand-700 text-white px-6 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all shadow-lg active:scale-95 w-full sm:w-auto">
