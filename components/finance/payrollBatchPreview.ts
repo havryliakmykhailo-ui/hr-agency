@@ -5,6 +5,14 @@ export function formatPayrollImportError(err: unknown): string {
   if (/violates row-level security|row-level security|RLS|42501|permission denied|policy/i.test(raw)) {
     return `${raw}\n\nЯкщо ви координатор: імпорт у БД дозволений лише для заводів, де ви призначені координатором. Оберіть потрібний завод у списку (не всі заводи в системі).`;
   }
+  if (/failed to fetch/i.test(raw)) {
+    return (
+      `${raw}\n\n` +
+      `Це зазвичай означає, що запит до /api/* на Vercel обірвався (таймаут або ліміт розміру запиту).\n` +
+      `Для скан-PDF найчастіше допомагає: розбити PDF на менші частини (5–8 стор.) і імпортувати по черзі.\n` +
+      `Також перевірте логи Vercel Functions для /api/gemini-ocr.`
+    );
+  }
   return raw;
 }
 

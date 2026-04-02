@@ -187,6 +187,7 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // Stage 1: parse file deterministically in the browser (PDF/XLSX/DOCX/CSV)
         // This avoids sending a large base64 file payload to Vercel and prevents timeouts for text-based PDFs.
         const parsedFile = await parseFileClient(uploadFile);
+        const pageCount = Number((parsedFile as any)?.meta?.pageCount || 0);
 
         // Stage 2:
         // - For Brembo format we parse deterministically, then additionally run Gemini for enrichment
@@ -287,6 +288,14 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         let transcriptSnippet = '';
 
         if (!structured) {
+          // Scanned PDFs with many pages frequently time out on Vercel serverless during OCR.
+          // Show a clear instruction instead of opaque "Failed to fetch".
+          if (usedOcr && pageCount > 8) {
+            throw new Error(
+              `Цей PDF схожий на скан і має ${pageCount} сторінок. OCR на проді може не встигнути (таймаут).\n\n` +
+              `Рішення: розбийте файл на частини по 5–8 сторінок і імпортуйте по черзі (або експортуйте PDF з текстом).`
+            );
+          }
           structured = (parsedFile.text && parsedFile.text.trim().length >= 50)
             ? await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
                 mode: 'timesheet',
