@@ -10,7 +10,7 @@ import { geminiOcr, geminiStructure } from '../../utils/ocrClient';
 import { parseFileClient, pdfToPageJpegs } from '../../utils/fileParsingClient';
 import { parseBremboTimesheetText, resolveVacationHoursString, sliceWorkerTimesheetChunk } from '../../utils/bremboTimesheetParser';
 import { assignParsedRecordsToWorkers } from '../../utils/nameMatching';
-import { parseTimesheetTableToEmployees } from '../../utils/tableTimesheetParser';
+import { extractCsvHeaderAndSamples, parseTimesheetTableToEmployees } from '../../utils/tableTimesheetParser';
 import {
   vacationHoursFromRecord,
   restBreakHoursFromRecord,
@@ -299,12 +299,93 @@ export const PayrollContent: React.FC<{ user: User }> = ({ user }) => {
         // This avoids FUNCTION_INVOCATION_TIMEOUT for simple table imports.
         if (!structured && (ext === 'xlsx' || ext === 'xls' || ext === 'csv') && (parsedFile.tables?.length || 0) > 0) {
           let best: any[] = [];
+          let bestCsv = '';
           for (const t of (parsedFile.tables || [])) {
             const csv = String(t?.csv || '');
             const employees = parseTimesheetTableToEmployees({ csv, factoryPrompt });
-            if (employees.length > best.length) best = employees;
+            if (employees.length > best.length) {
+              best = employees;
+              bestCsv = csv;
+            }
           }
-          if (best.length > 0) structured = { employees: best };
+          if (best.length > 0) {
+            // Hybrid: deterministic parse first, then ask AI to validate/normalize using ONLY header + a few sample rows.
+            // This keeps payload tiny and avoids timeouts while still using the factory prompt to reduce mistakes.
+            try {
+              const samples = extractCsvHeaderAndSamples({ csv: bestCsv, maxSampleRows: 10 });
+              const ai = await geminiStructure<{ employees?: any[]; missingGlobal?: string[] }>({
+                mode: 'timesheet',
+                runId: `${runId}_table_ai`,
+                prompt: [
+                  factoryPrompt,
+                  '',
+                  'IMPORTANT: The source is a table export. You will receive only header + sample rows.',
+                  'Infer the correct mapping from column names and sample values.',
+                  'Return employees[] with ONE object per sample row ONLY, in the same order as sampleRows.',
+                  'Do NOT invent fields for rows not in sampleRows.',
+                ].filter(Boolean).join('\n'),
+                sourceText: JSON.stringify(
+                  {
+                    kind: 'table_header_and_samples',
+                    headerRowIndex: samples.headerRowIndex,
+                    header: samples.header,
+                    sampleRows: samples.sampleRows,
+                  },
+                  null,
+                  0
+                ),
+                tables: [],
+              });
+              const aiEmployees = Array.isArray(ai?.employees) ? ai.employees : [];
+              if (aiEmployees.length) {
+                // Merge by personalNumber when possible; otherwise by normalized fullName.
+                const normName = (s: string) =>
+                  (s || '')
+                    .toLowerCase()
+                    .normalize('NFKD')
+                    .replace(/[\u0300-\u036f]+/g, '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                const byPn = new Map<string, any>();
+                const byName = new Map<string, any>();
+                for (const r of aiEmployees) {
+                  const pn = r?.personalNumber != null ? String(r.personalNumber).trim() : '';
+                  if (pn) byPn.set(pn, r);
+                  const nm = normName(String(r?.fullName || ''));
+                  if (nm) byName.set(nm, r);
+                }
+                const merged = best.map((det) => {
+                  const detPn = det?.personalNumber != null ? String(det.personalNumber).trim() : '';
+                  const detName = normName(String(det?.fullName || ''));
+                  const aiRec = (detPn && byPn.get(detPn)) || (detName && byName.get(detName)) || null;
+                  if (!aiRec) return det;
+                  // Keep deterministic identity + hour fields as source-of-truth; let AI fill missing numeric money fields.
+                  const keep = new Set([
+                    'fullName',
+                    'personalNumber',
+                    'totalWorkedHours',
+                    'baseHours',
+                    'overtimeHours',
+                    'nightHours',
+                    'weekendHoursTotal',
+                    'saturdayHours',
+                    'sundayHours',
+                    'holidayHours',
+                  ]);
+                  const out: Record<string, unknown> = { ...aiRec };
+                  for (const [k, v] of Object.entries(det || {})) {
+                    if (keep.has(k) && v !== undefined && v !== null && v !== '') out[k] = v;
+                  }
+                  return out;
+                });
+                structured = { employees: merged, missingGlobal: ai?.missingGlobal };
+              } else {
+                structured = { employees: best };
+              }
+            } catch {
+              structured = { employees: best };
+            }
+          }
         }
 
         const parsedTextSnippet =

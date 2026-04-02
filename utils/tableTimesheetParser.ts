@@ -154,6 +154,20 @@ function parseCsvRows(csv: string): string[][] {
   return rows;
 }
 
+export function extractCsvHeaderAndSamples(args: { csv: string; maxSampleRows?: number }): {
+  header: string[];
+  headerRowIndex: number;
+  sampleRows: string[][];
+} {
+  const rows = parseCsvRows(args.csv || '');
+  if (!rows.length) return { header: [], headerRowIndex: 0, sampleRows: [] };
+  const { header, dataStartIdx } = findHeader(rows);
+  const headerRowIndex = Math.max(0, dataStartIdx - 1);
+  const max = Math.max(0, Math.min(40, args.maxSampleRows ?? 8));
+  const sampleRows = rows.slice(dataStartIdx, dataStartIdx + max);
+  return { header, headerRowIndex, sampleRows };
+}
+
 export function parseTimesheetTableToEmployees(args: { csv: string; factoryPrompt?: string }): ParsedEmployee[] {
   const rows = parseCsvRows(args.csv || '');
   if (rows.length < 2) return [];
